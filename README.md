@@ -55,6 +55,53 @@ export default {
 } satisfies TeeviVideoExtension
 ```
 
+### Multiple Sources, Languages & Mirrors
+
+When returning multiple entries from `fetchVideoAssets`, each `TeeviVideoAsset` can include optional metadata to distinguish **selectable versions** from **fallback mirrors**:
+
+| Field             | Type     | Description                                                                                               |
+| :---------------- | :------- | :-------------------------------------------------------------------------------------------------------- |
+| `language`        | `string` | Spoken audio language in ISO 639-1 format (e.g., `"ja"`, `"it"`, `"en"`).                                 |
+| `hardsubLanguage` | `string` | Language of burned-in (hardcoded) subtitles in ISO 639-1 format (omit for soft/embedded subtitle tracks). |
+| `label`           | `string` | Human-readable edition or custom version label (e.g., `"Black & White"`, `"Director's Cut"`).             |
+| `server`          | `string` | Optional mirror or server name (e.g., `"Server 1"`, `"Server 2"`, `"Primary"`, `"Backup"`).               |
+
+**Grouping rule:** Teevi groups assets by the tuple `(language, hardsubLanguage, label)` (trimmed and compared case-insensitively; omitted values match other omitted values):
+
+- **Same `(language, hardsubLanguage, label)` + different `server`/URL** → treated as **fallback mirrors** of the same version, tried sequentially in array order if playback fails. Duplicate URLs within a version are ignored.
+- **Different `language`, `hardsubLanguage`, or `label`** → exposed as **separate user-selectable versions** in the player.
+
+```typescript
+return [
+  // Two fallback mirrors for the same Japanese audio + Italian hardsub version
+  {
+    url: "https://cdn-a.example.com/episode-1-sub-it.m3u8",
+    language: "ja",
+    hardsubLanguage: "it",
+    server: "Server 1",
+  },
+  {
+    url: "https://cdn-b.example.com/episode-1-sub-it.m3u8",
+    language: "ja",
+    hardsubLanguage: "it",
+    server: "Server 2",
+  },
+  // Separate selectable version (Italian audio)
+  {
+    url: "https://cdn-a.example.com/episode-1-dub-it.m3u8",
+    language: "it",
+    server: "Server 1",
+  },
+  // Separate selectable edition of the same language
+  {
+    url: "https://cdn-a.example.com/episode-1-uncensored.m3u8",
+    language: "ja",
+    hardsubLanguage: "it",
+    label: "Uncensored",
+  },
+]
+```
+
 ---
 
 ## ⌨️ User Inputs

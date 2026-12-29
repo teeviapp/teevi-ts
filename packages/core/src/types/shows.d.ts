@@ -27,8 +27,11 @@ export type TeeviShowEntry = {
   /** Title of the show. */
   title: string
 
-  /** Primary language of the show in ISO 639-1 format. */
+  /** Primary language of the show in ISO 639-1 format. Kept populated for backward compatibility. */
   language?: string
+
+  /** Optional list of all available audio languages in ISO 639-1 format, ordered by preference/primary first (e.g., ["ja", "it"]). */
+  languages?: string[]
 
   /** Optional URL of the poster image. */
   posterURL?: string
@@ -50,8 +53,11 @@ export type TeeviShow = {
   /** Title of the show. */
   title: string
 
-  /** Primary language of the show in ISO 639-1 format. */
+  /** Primary language of the show in ISO 639-1 format. Kept populated for backward compatibility. */
   language?: string
+
+  /** Optional list of all available audio languages in ISO 639-1 format, ordered by preference/primary first (e.g., ["ja", "it"]). */
+  languages?: string[]
 
   /** Optional URL of the poster image. */
   posterURL?: string
@@ -125,4 +131,7 @@ export type TeeviShowEpisode = {
 
   /** Indicates whether the episode is considered filler (non-canonical content). */
   isFiller?: boolean
+
+  /** Optional audio languages available for this episode in ISO 639-1 format (e.g., ["ja", "it"]). */
+  languages?: string[]
 }
