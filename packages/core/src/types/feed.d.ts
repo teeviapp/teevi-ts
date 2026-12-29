@@ -22,7 +22,7 @@ export type TeeviFeedCollection = {
   /** Name of the collection. */
   name: string
 
-  /** An optional category for the collection, which can be either "popular" or "new". */
+  /** Optional category for the collection, used for ordering and display priority. */
   category?: TeeviFeedCategory
 
   /** An optional URL pointing to an image representing the collection. */

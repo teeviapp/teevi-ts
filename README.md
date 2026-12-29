@@ -1,221 +1,180 @@
-# 📺 Teevi SDK for TypeScript
+# Teevi SDK for TypeScript
 
 [![npm version](https://img.shields.io/npm/v/@teeviapp/core.svg?style=flat-square)](https://www.npmjs.com/package/@teeviapp/core)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-green?style=flat-square)](LICENSE)
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)](#)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green?style=flat-square)](https://www.apache.org/licenses/LICENSE-2.0)
 
-The official TypeScript SDK for building powerful, type-safe extensions for the **Teevi** platform. Integrate movies, series, live TV, and custom feeds with ease.
+`teevi-ts` provides TypeScript type definitions, a Vite 6 build plugin, and an interactive project scaffolder for building, bundling, and distributing extensions for the Teevi platform.
 
-[Quick Start](#🚀-quick-start) • [Capabilities](#🛠-capabilities) • [User Inputs](#⌨️-user-inputs) • [Runtime](#🌐-runtime-environment) • [Distribution](#📦-distribution)
+## Packages
 
----
+| Package                      | Version  | Purpose                                                                                                                    |
+| :--------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------- |
+| `@teeviapp/core`             | `0.11.0` | Type-only exports (`export type *`) for extension contracts, data models, and the global `Teevi` runtime declaration.      |
+| `@teeviapp/vite`             | `0.11.0` | Vite 6 plugin (`apply: "build"`) that bundles an extension as an IIFE (`dist/main.js`) and generates `dist/manifest.json`. |
+| `@teeviapp/create-extension` | `0.11.0` | Interactive CLI scaffolder that generates a ready-to-build TypeScript + Vite extension project.                            |
 
-## 🚀 Quick Start
+## Installation
 
-The fastest way to start is using our interactive scaffolding tool. It sets up a complete project with TypeScript, Vite, and all required method stubs.
+### Scaffold a New Project (Recommended)
 
 ```bash
+# npm
 npx @teeviapp/create-extension
+
+# pnpm
+pnpm dlx @teeviapp/create-extension
+
+# yarn
+yarn dlx @teeviapp/create-extension
+
+# bun
+bunx @teeviapp/create-extension
 ```
 
-### What's inside the box?
+### Manual Installation
 
-- **@teeviapp/core**: Type definitions and runtime bindings.
-- **@teeviapp/vite**: Specialized plugin to bundle your extension and auto-generate the `manifest.json`.
+`@teeviapp/vite` requires `vite` (`^6.0.0`) as a peer dependency.
 
----
+```bash
+# npm
+npm install @teeviapp/core && npm install -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
 
-## 🛠 Capabilities
+# pnpm
+pnpm add @teeviapp/core && pnpm add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
 
-Teevi extensions are modular. You can implement one or more of the following interfaces:
+# yarn
+yarn add @teeviapp/core && yarn add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
 
-| Capability   | Interface                | Primary Purpose                                  |
-| :----------- | :----------------------- | :----------------------------------------------- |
-| **Metadata** | `TeeviMetadataExtension` | Search and retrieve details for Movies & Series. |
-| **Video**    | `TeeviVideoExtension`    | Provide streaming URLs (MP4, HLS, DASH).         |
-| **Feed**     | `TeeviFeedExtension`     | Create "Home" collections or "Trending" lists.   |
-| **Live TV**  | `TeeviLiveExtension`     | Integrate live channels and EPG data.            |
-| **Auth**     | `TeeviAuthExtension`     | Handle user authentication and user sessions.    |
+# bun
+bun add @teeviapp/core && bun add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
+```
 
-### Example implementation
+## Quick Start
+
+Create `vite.config.ts`:
 
 ```typescript
-import type { TeeviVideoExtension } from "@teeviapp/core"
+import { defineConfig } from "vite"
+import teevi from "@teeviapp/vite"
+
+export default defineConfig({
+  plugins: [
+    teevi({
+      name: "Example Video Extension",
+      capabilities: ["metadata", "video"],
+    }),
+  ],
+})
+```
+
+Create `src/index.ts` implementing all methods required by `TeeviVideoExtension` (which extends `TeeviMetadataExtension`):
+
+```typescript
+import type {
+  TeeviShow,
+  TeeviShowEntry,
+  TeeviShowEpisode,
+  TeeviVideoAsset,
+  TeeviVideoExtension,
+} from "@teeviapp/core"
 
 export default {
-  fetchShowsByQuery: async (query) => {
-    // Search logic here...
-    return []
+  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
+    const response = await fetch(
+      `https://api.example.com/search?q=${encodeURIComponent(query)}`
+    )
+    if (!response.ok) {
+      throw new Error(`Search failed with HTTP ${response.status}`)
+    }
+    const items = (await response.json()) as TeeviShowEntry[]
+    return items
   },
-  fetchVideoAssets: async (mediaId) => {
-    // Return stream URLs...
-    return [{ url: "https://example.com/stream.m3u8" }]
+
+  fetchShow: async (showId: string): Promise<TeeviShow> => {
+    const response = await fetch(
+      `https://api.example.com/shows/${encodeURIComponent(showId)}`
+    )
+    if (!response.ok) {
+      throw new Error(`Show ${showId} not found (HTTP ${response.status})`)
+    }
+    const show = (await response.json()) as TeeviShow
+    return show
+  },
+
+  fetchEpisodes: async (
+    showId: string,
+    season: number
+  ): Promise<TeeviShowEpisode[]> => {
+    const response = await fetch(
+      `https://api.example.com/shows/${encodeURIComponent(showId)}/seasons/${season}`
+    )
+    if (!response.ok) {
+      throw new Error(
+        `Episodes fetch failed for ${showId} S${season} (HTTP ${response.status})`
+      )
+    }
+    const episodes = (await response.json()) as TeeviShowEpisode[]
+    return episodes
+  },
+
+  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
+    return [
+      {
+        url: `https://cdn.example.com/streams/${encodeURIComponent(mediaId)}.m3u8`,
+        language: "en",
+        server: "Primary",
+      },
+    ]
   },
 } satisfies TeeviVideoExtension
 ```
 
-### Multiple Sources, Languages & Mirrors
-
-When returning multiple entries from `fetchVideoAssets`, each `TeeviVideoAsset` can include optional metadata to distinguish **selectable versions** from **fallback mirrors**:
-
-| Field             | Type     | Description                                                                                               |
-| :---------------- | :------- | :-------------------------------------------------------------------------------------------------------- |
-| `language`        | `string` | Spoken audio language in ISO 639-1 format (e.g., `"ja"`, `"it"`, `"en"`).                                 |
-| `hardsubLanguage` | `string` | Language of burned-in (hardcoded) subtitles in ISO 639-1 format (omit for soft/embedded subtitle tracks). |
-| `label`           | `string` | Human-readable edition or custom version label (e.g., `"Black & White"`, `"Director's Cut"`).             |
-| `server`          | `string` | Optional mirror or server name (e.g., `"Server 1"`, `"Server 2"`, `"Primary"`, `"Backup"`).               |
-
-**Grouping rule:** Teevi groups assets by the tuple `(language, hardsubLanguage, label)` (trimmed and compared case-insensitively; omitted values match other omitted values):
-
-- **Same `(language, hardsubLanguage, label)` + different `server`/URL** → treated as **fallback mirrors** of the same version, tried sequentially in array order if playback fails. Duplicate URLs within a version are ignored.
-- **Different `language`, `hardsubLanguage`, or `label`** → exposed as **separate user-selectable versions** in the player.
-
-```typescript
-return [
-  // Two fallback mirrors for the same Japanese audio + Italian hardsub version
-  {
-    url: "https://cdn-a.example.com/episode-1-sub-it.m3u8",
-    language: "ja",
-    hardsubLanguage: "it",
-    server: "Server 1",
-  },
-  {
-    url: "https://cdn-b.example.com/episode-1-sub-it.m3u8",
-    language: "ja",
-    hardsubLanguage: "it",
-    server: "Server 2",
-  },
-  // Separate selectable version (Italian audio)
-  {
-    url: "https://cdn-a.example.com/episode-1-dub-it.m3u8",
-    language: "it",
-    server: "Server 1",
-  },
-  // Separate selectable edition of the same language
-  {
-    url: "https://cdn-a.example.com/episode-1-uncensored.m3u8",
-    language: "ja",
-    hardsubLanguage: "it",
-    label: "Uncensored",
-  },
-]
-```
-
----
-
-## ⌨️ User Inputs
-
-Inputs allow you to request configuration from users (e.g., API Keys, Server URLs).
-
-1. **Define** them in your `vite.config.ts`:
-
-   ```typescript
-   teevi({
-     inputs: [{ id: "token", name: "Access Token", required: true }],
-   })
-   ```
-
-2. **Access** them in your code:
-   ```typescript
-   const token = Teevi.getInputValueById("token")
-   ```
-
----
-
-## 🔒 Authentication & Sessions
-
-For extensions that require user login, you can implement the `TeeviAuthExtension` capability. This enables secure, platform-orchestrated user sessions.
-
-1. **Define** authentication credentials in your `vite.config.ts`:
-
-   ```typescript
-   teevi({
-     capabilities: ["auth"],
-     credentials: [
-       { id: "username", name: "Username", required: true },
-       { id: "password", name: "Password", required: true, secret: true },
-     ],
-   })
-   ```
-
-2. **Implement** the `TeeviAuthExtension` interface:
-
-   ```typescript
-   import type { TeeviAuthExtension, TeeviSession } from "@teeviapp/core"
-
-   export default {
-     login: async (credentials) => {
-       const { username, password } = credentials
-
-       // Perform network authentication request
-       const response = await fetch("https://api.example.com/login", {
-         method: "POST",
-         headers: { "Content-Type": "application/json" },
-         body: JSON.stringify({ username, password }),
-       })
-
-       if (!response.ok) throw new Error("Invalid credentials")
-       const data = await response.json()
-
-       // Return a TeeviSession object (delegates storage to the host)
-       return {
-         token: data.accessToken,
-         refreshToken: data.refreshToken,
-         user: { username },
-       } satisfies TeeviSession
-     },
-   } satisfies TeeviAuthExtension
-   ```
-
-3. **Manage** session tokens in your content requests:
-
-   ```typescript
-   // Retrieve the active session token saved by the host platform
-   const session = await Teevi.getSession()
-   if (session) {
-     const token = session.token
-     // Use the token in authorization headers...
-   }
-   ```
-
----
-
-## 🌐 Runtime Environment
-
-Extensions run in a secure sandbox. While most logic is standard TypeScript, the environment has specific constraints:
-
-- **✅ Available APIs**: `fetch`, `localStorage`, `URL`, `URLSearchParams`, `console`.
-- **❌ Unavailable**: Node.js built-ins (`fs`, `path`), DOM manipulation, and `eval`.
-- **🌍 Localization**: Use `Teevi.language` (e.g., `"en"`, `"it"`) to provide translated content.
-
----
-
-## 📦 Distribution
-
-Building your extension is simple:
+Build the extension:
 
 ```bash
 npm run build
 ```
 
-This generates a `dist` folder containing `main.js`, `manifest.json`, and your `icon.png`.
+Expected output directory structure:
 
-### 🚀 Deploy in seconds
+```text
+dist/
+├── main.js          # Minified IIFE bundle exposing global `teevi`
+├── manifest.json    # Generated extension manifest with SHA-256 hash
+└── icon.png         # Copied only if public/icon.png exists
+```
 
-1. Upload the `dist` folder to any static host (GitHub Pages, Netlify, Vercel).
-2. Share the installation link:
-   `teeviapp://extensions?url=https://your-domain.com/path-to-dist/`
+Example generated `dist/manifest.json`:
 
----
+```json
+{
+  "id": "example-video-extension",
+  "name": "Example Video Extension",
+  "version": "1.0.0",
+  "description": "An example Teevi extension",
+  "author": "Example Author",
+  "hash": "<64-char-sha256-hex-of-main.js>",
+  "capabilities": ["metadata", "video"],
+  "iconResourceName": "icon.png",
+  "inputs": [],
+  "credentials": [],
+  "sdkVersion": "0.11.0"
+}
+```
 
-## 🌟 Examples
+## Documentation
 
-- [**Official Extensions**](https://github.com/teeviapp/teevi-official-extensions)
+| Document                                                                 | Description                                                                                                           |
+| :----------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| [Getting Started](./docs/getting-started.md)                             | Prerequisites, CLI scaffolding prompts, manual setup, capability composition, and distribution.                       |
+| [Extensions API Reference](./docs/extensions-api.md)                     | Complete signatures, parameters, return types, edge cases, and grouping rules for all five extension interfaces.      |
+| [Types Reference](./docs/types-reference.md)                             | Exact TypeScript definitions, field constraints, units, and examples for all data model types in `@teeviapp/core`.    |
+| [Runtime Environment](./docs/runtime-environment.md)                     | Global `Teevi` runtime object, user inputs, authentication session flows, and sandbox Web API availability.           |
+| [Vite Plugin and Manifest Reference](./docs/vite-plugin-and-manifest.md) | Configuration options, validation errors, build overrides, and generated `manifest.json` schema for `@teeviapp/vite`. |
+| [AI Agent and Code Generation Guidelines](./docs/ai-agent-guidelines.md) | Mandatory invariants, capability-to-interface mapping, anti-patterns, and canonical strict TypeScript templates.      |
 
----
+## Examples and Support
 
-<p align="center">
-  Built with ❤️ by the Teevi Team<br>
-  <a href="https://github.com/teeviapp/teevi-ts/issues">Report an issue</a> • <a href="https://github.com/teeviapp/teevi-ts">Contribute</a>
-</p>
+- [Official Extensions](https://github.com/teeviapp/teevi-official-extensions)
+- [Issue Tracker](https://github.com/teeviapp/teevi-ts/issues)
