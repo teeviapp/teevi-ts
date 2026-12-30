@@ -14,3 +14,7 @@ node_modules/
 # Ignore local config files
 .turbo/
 .husky/
+
+# Ignore release-please auto-generated files
+CHANGELOG.md
+.release-please-manifest.json
