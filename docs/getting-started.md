@@ -4,7 +4,7 @@ This guide covers prerequisites, project scaffolding, manual setup, composing mu
 
 ## Prerequisites
 
-- **Node.js**: `20` or newer (matches CI configuration).
+- **Node.js**: `22` or newer (matches CI configuration).
 - **TypeScript**: `5.0+` (scaffolded template installs `^5.6.2`).
 - **Vite**: `^6.0.0` (required peer dependency of `@teeviapp/vite`).
 

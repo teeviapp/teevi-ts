@@ -144,3 +144,6 @@ dist
 
 # Turborepo cache
 .turbo
+
+# Generated CLI stubs
+packages/create-extension/src/stubs.json

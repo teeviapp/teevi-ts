@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url"
 import minimist from "minimist"
 import prompts from "prompts"
 import { green, red, reset } from "kolorist"
-// @ts-ignore
-import data from "./stubs.json" assert { type: "json" }
+import data from "./stubs.json" with { type: "json" }
 
 type MethodStub = {
   name: string
@@ -146,8 +145,12 @@ async function init() {
     "../../template"
   )
 
+  const renameFiles: Record<string, string> = {
+    _gitignore: ".gitignore",
+  }
+
   const write = (file: string, content?: string) => {
-    const targetPath = path.join(root, file)
+    const targetPath = path.join(root, renameFiles[file] ?? file)
     if (content) {
       fs.writeFileSync(targetPath, content)
     } else {
@@ -165,6 +168,9 @@ async function init() {
   )) {
     write(file)
   }
+
+  // Ensure empty public directory exists for extension icon assets
+  fs.mkdirSync(path.join(root, "public"), { recursive: true })
 
   // Handle src directory
   const srcDir = path.join(templateDir, "src")

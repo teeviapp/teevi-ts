@@ -5,6 +5,34 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@teeviapp/create-extension#build": {
+      "dependsOn": ["@teeviapp/core#build", "@teeviapp/vite#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../core/src/**/*.d.ts",
+        "../core/package.json",
+        "../vite/package.json"
+      ],
+      "outputs": ["dist/**", "src/stubs.json"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "@teeviapp/create-extension#typecheck": {
+      "dependsOn": ["@teeviapp/core#build", "@teeviapp/vite#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../core/src/**/*.d.ts",
+        "../core/package.json",
+        "../vite/package.json"
+      ],
+      "outputs": ["src/stubs.json"]
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "outputs": []
+    },
     "lint": {
       "cache": true
     },

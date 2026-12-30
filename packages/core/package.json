@@ -15,13 +15,18 @@
     "dist"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
-    "build": "tsup-node",
-    "prepublishOnly": "npm run build"
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/teeviapp/teevi-ts.git"
+    "url": "git+https://github.com/teeviapp/teevi-ts.git",
+    "directory": "packages/core"
   },
   "author": "teeviapp",
   "license": "Apache-2.0",

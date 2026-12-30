@@ -15,13 +15,19 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
-    "build": "tsup-node",
-    "prepublishOnly": "npm run build"
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "clean": "rm -rf dist"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/teeviapp/teevi-ts.git"
+    "url": "git+https://github.com/teeviapp/teevi-ts.git",
+    "directory": "packages/vite"
   },
   "author": "teeviapp",
   "license": "Apache-2.0",
@@ -29,12 +35,14 @@
     "url": "https://github.com/teeviapp/teevi-ts/issues"
   },
   "homepage": "https://github.com/teeviapp/teevi-ts#readme",
+  "dependencies": {
+    "picocolors": "^1.1.1"
+  },
   "peerDependencies": {
     "vite": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.1",
-    "picocolors": "^1.1.1",
     "vite": "^6.0.0"
   },
   "publishConfig": {
