@@ -4,7 +4,7 @@ Teevi executes extensions inside a sandboxed JavaScript runtime — not Node.js 
 
 ## Execution Model
 
-- **Stateless execution:** Treat every extension method call as stateless. Each call runs in a fresh, isolated environment — do not rely on module-level mutable state or `localStorage` to persist data across separate method invocations or sessions.
+- **Stateless execution:** Treat every extension method call as an isolated JavaScript execution — do not rely on module-level mutable state to persist data across calls. When available, use `Teevi.storage` for small durable state and `Teevi.cache` for volatile in-memory cached data (always guard access since both are optional).
 - **Return values:** Extension methods may return plain values or Promises. Returned objects and arrays must be JSON-serializable (`Date` serializes as an ISO 8601 string; `NaN` and `Infinity` are serialized as `null`; circular or non-JSON-serializable values resolve to `null`).
 - **Execution timeout:** Asynchronous extension method calls must settle within the host execution timeout or they fail with a `TimeoutError`.
 - **Error handling:** Prefer throwing or rejecting with an `Error` instance (`new Error("...")`) so error names and stack traces are preserved. Primitive values (such as `throw "failed"`) preserve their string message wrapped as `Error`.
@@ -14,12 +14,14 @@ Teevi executes extensions inside a sandboxed JavaScript runtime — not Node.js 
 `@teeviapp/core` augments the global scope with `Teevi`:
 
 ```typescript
-import type { TeeviSession } from "@teeviapp/core"
+import type { TeeviCache, TeeviSession, TeeviStorage } from "@teeviapp/core"
 
 export interface TeeviRuntime {
   readonly language?: string
   readonly userAgent?: string
   getInputValueById(id: string): string | undefined
+  readonly storage?: TeeviStorage
+  readonly cache?: TeeviCache
   getSession(): Promise<TeeviSession | null>
   setSession(session: TeeviSession): Promise<void>
   clearSession(): Promise<void>
@@ -34,17 +36,104 @@ TypeScript resolves the global `Teevi` identifier automatically once a file impo
 
 ### Properties and Methods
 
-| Member              | Signature / Type                           | Runtime Availability                | Description and Edge Cases                                                                                                              |
-| :------------------ | :----------------------------------------- | :---------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
-| `language`          | `readonly language?: string`               | Available                           | Current device locale language code (e.g., `"en"`, `"it"`), or `undefined`. Always provide a fallback (e.g., `Teevi.language ?? "en"`). |
-| `userAgent`         | `readonly userAgent?: string`              | Available                           | The `User-Agent` header configured on the host HTTP client (also sent automatically by `fetch`). May be `undefined`.                    |
-| `getInputValueById` | `(id: string) => string \| undefined`      | Available                           | Returns the configured value for an input declared under `inputs` in `vite.config.ts`, or `undefined` if unknown or unset.              |
-| `getSession`        | `() => Promise<TeeviSession \| null>`      | SDK contract (host support pending) | Intended to retrieve the persisted user session, resolving to `null` when signed out.                                                   |
-| `setSession`        | `(session: TeeviSession) => Promise<void>` | SDK contract (host support pending) | Intended to persist or update the user session in host storage.                                                                         |
-| `clearSession`      | `() => Promise<void>`                      | SDK contract (host support pending) | Intended to clear the persisted user session.                                                                                           |
+| Member              | Signature / Type                           | Runtime Availability                | Description and Edge Cases                                                                                                                    |
+| :------------------ | :----------------------------------------- | :---------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
+| `language`          | `readonly language?: string`               | Available                           | Current device locale language code (e.g., `"en"`, `"it"`), or `undefined`. Always provide a fallback (e.g., `Teevi.language ?? "en"`).       |
+| `userAgent`         | `readonly userAgent?: string`              | Available                           | The `User-Agent` header configured on the host HTTP client (also sent automatically by `fetch`). May be `undefined`.                          |
+| `getInputValueById` | `(id: string) => string \| undefined`      | Available                           | Returns the configured value for an input declared under `inputs` in `vite.config.ts`, or `undefined` if unknown or unset.                    |
+| `storage`           | `readonly storage?: TeeviStorage`          | Available (optional)                | Durable, per-extension isolated async key-value store persisted across restarts and cache clears. May be `undefined` if disabled by the host. |
+| `cache`             | `readonly cache?: TeeviCache`              | Available (optional)                | Volatile, in-memory per-extension async key-value cache with optional TTL and automatic memory eviction. May be `undefined`.                  |
+| `getSession`        | `() => Promise<TeeviSession \| null>`      | SDK contract (host support pending) | Intended to retrieve the persisted user session, resolving to `null` when signed out.                                                         |
+| `setSession`        | `(session: TeeviSession) => Promise<void>` | SDK contract (host support pending) | Intended to persist or update the user session in host storage.                                                                               |
+| `clearSession`      | `() => Promise<void>`                      | SDK contract (host support pending) | Intended to clear the persisted user session.                                                                                                 |
 
 > [!NOTE]
-> The session methods (`getSession`, `setSession`, `clearSession`) are declared in `@teeviapp/core` for the `auth` capability, while current host runtimes expose only `language`, `userAgent`, and `getInputValueById`.
+> The session methods (`getSession`, `setSession`, `clearSession`) are declared in `@teeviapp/core` for the `auth` capability, while current host runtimes expose `language`, `userAgent`, `getInputValueById`, `storage`, and `cache`.
+
+## Persistent Storage (`Teevi.storage`) and Cache (`Teevi.cache`)
+
+Each extension may receive isolated, async host-backed persistence APIs scoped to its extension ID and origin URL. Both `Teevi.storage` and `Teevi.cache` are optional (`undefined` when omitted by the host runtime or extension policy), so always guard access (e.g., `Teevi.storage?.get(...)` or `if (Teevi.cache)`). Values may be strings or any non-null JSON-serializable value (`object`, `array`, `number`, `boolean`); `null`, `undefined`, non-finite numbers (`NaN`, `Infinity`), and values that serialize to JSON `null` (such as `new Date(NaN)` or `{ toJSON: () => null }`) reject with `TypeError`. Invalid or oversized keys reject with `TypeError`; value/quota/entry-limit violations reject with `QuotaExceededError`. Use `remove(key)` to delete a key. Excessive unawaited concurrent host calls reject with `QuotaExceededError`.
+
+> [!WARNING]
+> Neither `Teevi.storage` nor `Teevi.cache` is an encrypted Keychain secret store. Never persist passwords, API keys, or user auth tokens in them — use manifest `inputs` (with `secret: true`) for user-supplied API keys or `auth` / `TeeviSession` for authenticated sessions.
+
+### `Teevi.storage` (Durable Key-Value Store)
+
+Use `Teevi.storage` for small durable state that must survive app restarts, extension updates, and cache clears (for example, a stable device/client ID, sync cursors, or discovered server capabilities). Entries are removed only when the extension is uninstalled or `clear()` is called.
+
+```typescript
+export interface TeeviStorage {
+  get<T = unknown>(key: string): Promise<T | null>
+  set(key: string, value: unknown): Promise<void>
+  remove(key: string): Promise<void>
+  keys(prefix?: string): Promise<string[]>
+  clear(): Promise<void>
+}
+```
+
+- **Default quotas:** 256 bytes per key (oversized keys reject with `TypeError`), 256 KB per value, 1 MB total (counting key + value UTF-8 bytes), and 500 entries per extension. Value, total-size, and entry-count violations reject with `QuotaExceededError`.
+- **`keys(prefix?)`:** Returns keys in sorted lexicographical order. When `prefix` is provided, it must be a string (within the max key byte length) matched using case-sensitive prefix comparison; passing `null`, functions, symbols, or other non-string values rejects with `TypeError`.
+- **Lifecycle & isolation:** Scoped per extension ID and origin URL; preserved across `Teevi.cache.clear()`, extension updates, and extension input updates; deleted automatically on uninstall.
+
+```typescript
+async function getOrCreateClientId(): Promise<string> {
+  const existing = await Teevi.storage?.get<string>("clientId")
+  if (existing) {
+    return existing
+  }
+  const created = `teevi-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  await Teevi.storage?.set("clientId", created)
+  return created
+}
+```
+
+### `Teevi.cache` (In-Memory Key-Value Cache)
+
+Use `Teevi.cache` for temporary or recomputable non-secret data (for example, mirror discovery results, parsed EPG/M3U payloads, compact catalog indices, or public API configuration). Entries live in memory, are discarded when the app restarts, and may be evicted automatically by the host under memory pressure or global cache limits.
+
+```typescript
+export interface TeeviCacheSetOptions {
+  ttlSeconds?: number
+}
+
+export interface TeeviCache {
+  get<T = unknown>(key: string): Promise<T | null>
+  set(
+    key: string,
+    value: unknown,
+    options?: TeeviCacheSetOptions
+  ): Promise<void>
+  has(key: string): Promise<boolean>
+  remove(key: string): Promise<void>
+  clear(): Promise<void>
+}
+```
+
+- **Optional TTL:** `options` and `options.ttlSeconds` are optional. When omitted, entries remain cached in memory until evicted by host limits/memory pressure or cleared. When provided, `options.ttlSeconds` must be a finite number of at least `0.001` seconds (rejects with `TypeError` otherwise, including `null`, `NaN`, `Infinity`, or sub-millisecond values such as `Number.MIN_VALUE`); values above the host maximum (24 hours by default) are clamped.
+- **Default quotas:** 256 bytes per key (oversized keys reject with `TypeError`), 2 MB per value, and a shared global in-memory host budget across all extensions (typically 16 MB total / 500 entries; limits may vary by host). A single value exceeding the limit rejects with `QuotaExceededError`.
+- **`has(key)`:** Checks whether a non-expired entry exists without deserializing its payload into JavaScript memory.
+- **Lifecycle & isolation:** Scoped per extension ID and origin URL; discarded on app restart or OS memory pressure, and cleared automatically on extension updates, when extension inputs change, when the user clears cache, or when the extension is uninstalled.
+- **Large payload tip:** Plain strings avoid JSON serialization/deserialization overhead. For large catalogs or EPG schedules, storing compact line-delimited text can reduce allocation during repeated searches.
+
+```typescript
+async function fetchWithCache<T>(
+  cacheKey: string,
+  loader: () => Promise<T>,
+  ttlSeconds?: number
+): Promise<T> {
+  const cached = await Teevi.cache?.get<T>(cacheKey)
+  if (cached !== null && cached !== undefined) {
+    return cached
+  }
+  const value = await loader()
+  await Teevi.cache?.set(
+    cacheKey,
+    value,
+    ttlSeconds !== undefined ? { ttlSeconds } : undefined
+  )
+  return value
+}
+```
 
 ## Reading User Inputs
 
@@ -207,7 +296,8 @@ async function authenticatedFetch(
 | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- |
 | Language & Runtime     | ES2020 built-ins (`Promise`, `JSON`, `Map`, `Set`, `RegExp`, `Date`, `Math`), `Teevi`                                                                                                               | Available   |
 | Networking             | `fetch(url, options?)` (constrained subset; see below)                                                                                                                                              | Available   |
-| Storage                | `localStorage` (`getItem`, `setItem`, `removeItem`, `clear`, `length`, `key`) — ephemeral (non-persistent across calls)                                                                             | Available   |
+| Storage                | `Teevi.storage` (`get`, `set`, `remove`, `keys`, `clear`) and `Teevi.cache` (`get`, `set`, `has`, `remove`, `clear`)                                                                                | Available   |
+| Web Storage            | `localStorage`, `sessionStorage`, `indexedDB`                                                                                                                                                       | Unavailable |
 | URL Parsing            | `URL`, `URLSearchParams` (see below)                                                                                                                                                                | Available   |
 | Logging                | `console.debug`, `console.log`, `console.info`, `console.warn`, `console.error`                                                                                                                     | Available   |
 | Node.js Built-ins      | `fs`, `path`, `crypto`, `http`, `https`, `os`, `Buffer`, `process`, `require`                                                                                                                       | Unavailable |
@@ -267,15 +357,6 @@ The sandbox exposes a subset of `URL` and `URLSearchParams`:
   - `toString()` — percent-encodes reserved characters and spaces as `%20` (not `+`).
 - **Unsupported on `URLSearchParams`**: `entries()`, `forEach()`, and `for...of` iteration.
 
-### localStorage Subset
-
-`localStorage` provides ephemeral in-memory key-value storage scoped to a single call:
-
-- **Not persistent**: Values are not preserved across separate extension method calls or app restarts.
-- **Supported API**: `getItem(key): string | null`, `setItem(key, value)`, `removeItem(key)`, `clear()`, `length: number`, and `key(index): string | null`.
-- `key(index)` iterates in deterministic insertion order. Missing keys and out-of-bounds indices return `null`.
-- Bracket or property access (e.g., `localStorage["key"] = "value"` or `delete localStorage.key`) does not interact with the backing store. Always use the explicit methods.
-
 ### console Subset
 
 - **Supported methods**: `console.debug`, `console.log`, `console.info`, `console.warn`, and `console.error`.
@@ -287,8 +368,8 @@ The sandbox exposes a subset of `URL` and `URLSearchParams`:
 - **Do not import `Teevi` from `@teeviapp/core`.** `Teevi` is a global variable declared via `declare global`, not a module export.
 - **Do not pass `Request`, `Headers`, `FormData`, or `AbortSignal` to `fetch`.** Pass a `string` or `URL` instance and a plain options object.
 - **Do not access `response.blob()`, `response.arrayBuffer()`, `response.bytes()`, `response.clone()`, or `response.body`.** Only `url`, `ok`, `status`, `statusText`, `headers`, `json()`, and `text()` exist on the response object.
-- **Do not expect `localStorage` or module-level variables to persist across extension method calls.** Treat every method call as stateless.
-- **Do not use bracket notation on `localStorage`.** Always call `getItem`, `setItem`, `removeItem`, `clear`, and `key`.
+- **Do not use `localStorage` or rely on module-level variables to persist data across calls.** Use `Teevi.storage` for durable state and `Teevi.cache` for volatile in-memory cached data.
+- **Do not pass `null`, `undefined`, or non-finite numbers (`NaN`, `Infinity`) to `Teevi.storage.set` or `Teevi.cache.set`.** Use `remove(key)` to delete an entry.
 - **Do not throw non-`Error` values (such as `throw "failed"`).** Prefer `new Error("failed")` so error names and stack traces are preserved.
 - **Do not use `setTimeout`, `setInterval`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `crypto`, `Request`, `Response`, or `Headers` constructors.** They are not provided in the sandbox.
 - **Do not call `Teevi.getSession()`, `Teevi.setSession()`, or `Teevi.clearSession()` assuming they are available in all host runtimes.** They are part of the SDK contract, with host support still pending.

@@ -1,6 +1,92 @@
 import type { TeeviSession } from "./types/session"
 
 /**
+ * Durable, per-extension key-value storage persisted by the host application.
+ *
+ * Values survive app restarts, extension updates, and cache clears, and are removed
+ * when the extension is uninstalled.
+ */
+export interface TeeviStorage {
+  /**
+   * Retrieves the value stored under `key`, or `null` if absent.
+   */
+  get<T = unknown>(key: string): Promise<T | null>
+
+  /**
+   * Persists a non-null JSON-serializable value (or string) under `key`.
+   * Rejects with `TypeError` for invalid keys or `null`/`undefined`/non-finite values,
+   * and with `QuotaExceededError` when storage limits are exceeded.
+   */
+  set(key: string, value: unknown): Promise<void>
+
+  /**
+   * Deletes the value stored under `key`, if present.
+   */
+  remove(key: string): Promise<void>
+
+  /**
+   * Lists stored keys in lexicographical order, optionally filtered by a case-sensitive `prefix`.
+   */
+  keys(prefix?: string): Promise<string[]>
+
+  /**
+   * Deletes all entries belonging to this extension from durable storage.
+   */
+  clear(): Promise<void>
+}
+
+/**
+ * Options passed to {@link TeeviCache.set}.
+ */
+export interface TeeviCacheSetOptions {
+  /**
+   * Optional time-to-live in seconds (must be a finite number of at least `0.001` when provided).
+   * When omitted, entries remain cached in memory until evicted by host limits or cleared.
+   */
+  ttlSeconds?: number
+}
+
+/**
+ * Volatile, in-memory per-extension key-value cache managed by the host application.
+ *
+ * Entries may carry an optional `ttlSeconds` expiration, are discarded on app restart,
+ * may be evicted under memory pressure or host limits, and are cleared automatically when
+ * the extension updates, its inputs change, or it is uninstalled.
+ */
+export interface TeeviCache {
+  /**
+   * Retrieves a non-expired cached value stored under `key`, or `null` if missing or expired.
+   */
+  get<T = unknown>(key: string): Promise<T | null>
+
+  /**
+   * Stores a non-null JSON-serializable value (or string) under `key`, optionally with a TTL.
+   * Rejects with `TypeError` for invalid keys, values, or options/`ttlSeconds`, and with
+   * `QuotaExceededError` if a single value exceeds the allowed cache limit.
+   */
+  set(
+    key: string,
+    value: unknown,
+    options?: TeeviCacheSetOptions
+  ): Promise<void>
+
+  /**
+   * Returns `true` if a non-expired entry exists for `key` without deserializing its payload into JS.
+   */
+  has(key: string): Promise<boolean>
+
+  /**
+   * Removes the cached entry stored under `key`, if present.
+   */
+  remove(key: string): Promise<void>
+
+  /**
+   * Removes all cached entries belonging to this extension.
+   */
+  clear(): Promise<void>
+}
+
+/**
  * Represents the runtime interface for the injected global Teevi object.
  */
 export interface TeeviRuntime {
@@ -22,6 +108,18 @@ export interface TeeviRuntime {
    * @returns The input's value, or undefined if the input is not found.
    */
   getInputValueById(id: string): string | undefined
+
+  /**
+   * Durable, per-extension key-value storage persisted across calls and restarts.
+   * May be `undefined` when not provided by the host runtime or extension policy.
+   */
+  readonly storage?: TeeviStorage
+
+  /**
+   * Volatile, TTL-based per-extension key-value cache.
+   * May be `undefined` when not provided by the host runtime or extension policy.
+   */
+  readonly cache?: TeeviCache
 
   /**
    * Retrieves the current user session associated with this extension.
