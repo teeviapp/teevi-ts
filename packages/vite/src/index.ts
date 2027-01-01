@@ -12,9 +12,14 @@ import crypto from "crypto"
 import type { OutputAsset, OutputChunk } from "rollup"
 import { fileURLToPath } from "url"
 
-type TeeviExtensionCapability = "metadata" | "video" | "feed" | "live" | "auth"
+export type TeeviExtensionCapability =
+  | "metadata"
+  | "video"
+  | "feed"
+  | "live"
+  | "auth"
 
-type TeeviExtensionInput = {
+export type TeeviExtensionInput = {
   id: string
   name: string
   required: boolean
@@ -24,10 +29,75 @@ type TeeviExtensionInput = {
   secret?: boolean
 }
 
+export type TeeviAuthFieldType =
+  | "text"
+  | "username"
+  | "email"
+  | "password"
+  | "url"
+  | "otp"
+
+export type TeeviAuthField = {
+  id: string
+  name: string
+  required: boolean
+  /**
+   * Whether the field value is sensitive (e.g., password, API token) and should be masked in the UI.
+   * Defaults to `true` on the host when `type` is `"password"`.
+   */
+  secret?: boolean
+  /**
+   * Semantic hint for keyboard layout and AutoFill in the host UI.
+   */
+  type?: TeeviAuthFieldType
+  placeholder?: string
+  description?: string
+}
+
+export type TeeviAuthMethod =
+  | {
+      type: "credentials"
+      id?: string
+      label?: string
+      fields: TeeviAuthField[]
+      /**
+       * Optional help link shown in the sign-in UI (e.g., where to generate an API token).
+       */
+      helpURL?: string
+    }
+  | {
+      type: "oauth"
+      id?: string
+      label?: string
+      authorizeURL: string
+      clientId: string
+      scopes?: string[]
+      /**
+       * Whether the host should generate a PKCE S256 code verifier/challenge.
+       * Defaults to `true`.
+       */
+      pkce?: boolean
+      /**
+       * Additional query parameters appended to `authorizeURL`.
+       */
+      queryParams?: Record<string, string>
+    }
+
+export type TeeviAuthConfig = {
+  /**
+   * Whether the user must sign in before using the extension.
+   */
+  required: boolean
+  /**
+   * One or more authentication methods supported by the extension, ordered by UI preference.
+   */
+  methods: [TeeviAuthMethod, ...TeeviAuthMethod[]]
+}
+
 /**
  * Configuration options for the Teevi plugin.
  */
-type TeeviPluginConfig = {
+export type TeeviPluginConfig = {
   /**
    * The name of the plugin.
    */
@@ -72,9 +142,9 @@ type TeeviPluginConfig = {
   inputs?: TeeviExtensionInput[]
 
   /**
-   * Extension credentials.
+   * Authentication configuration. Required when `"auth"` is included in `capabilities`.
    */
-  credentials?: TeeviExtensionInput[]
+  auth?: TeeviAuthConfig
 
   /**
    * Optional note for the extension.
@@ -102,7 +172,7 @@ type Manifest = {
   capabilities: TeeviExtensionCapability[]
   iconResourceName: string
   inputs: TeeviExtensionInput[]
-  credentials: TeeviExtensionInput[]
+  auth?: TeeviAuthConfig
   note?: string
   sdkVersion?: string
 }
@@ -115,17 +185,127 @@ function error(message: string): void {
   console.error(`${pc.cyan("teevi")} ${pc.red(message)}`)
 }
 
-export default function teeviPlugin(config: TeeviPluginConfig): Plugin {
-  // Validate that credentials are provided if auth capability is requested
-  if (
-    config.capabilities.includes("auth") &&
-    (!config.credentials || config.credentials.length === 0)
-  ) {
-    const errMsg =
-      "Validation error: The 'auth' capability is enabled, but 'credentials' are missing or empty in the plugin configuration."
-    error(errMsg)
-    throw new Error(errMsg)
+function failValidation(message: string): never {
+  error(message)
+  throw new Error(message)
+}
+
+function isValidHttpURL(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+  } catch {
+    return false
   }
+}
+
+function validateAuthConfig(config: TeeviPluginConfig): void {
+  const hasAuthCapability = config.capabilities.includes("auth")
+
+  if (hasAuthCapability && !config.auth) {
+    failValidation(
+      "Validation error: The 'auth' capability is enabled, but 'auth' configuration is missing in the plugin configuration."
+    )
+  }
+
+  if (!hasAuthCapability && config.auth) {
+    failValidation(
+      "Validation error: 'auth' configuration is provided, but the 'auth' capability is not enabled in 'capabilities'."
+    )
+  }
+
+  if (!config.auth) {
+    return
+  }
+
+  if (typeof config.auth.required !== "boolean") {
+    failValidation("Validation error: 'auth.required' must be a boolean.")
+  }
+
+  if (!Array.isArray(config.auth.methods) || config.auth.methods.length === 0) {
+    failValidation(
+      "Validation error: 'auth.methods' must be a non-empty array."
+    )
+  }
+
+  const seenMethodIds = new Set<string>()
+
+  for (const method of config.auth.methods) {
+    if (method.id !== undefined && method.id.trim().length === 0) {
+      failValidation(
+        "Validation error: 'auth.methods[].id' must be a non-empty string when provided."
+      )
+    }
+
+    const effectiveId = method.id?.trim() ?? method.type
+    if (seenMethodIds.has(effectiveId)) {
+      failValidation(
+        `Validation error: Duplicate auth method identifier '${effectiveId}' in 'auth.methods'.`
+      )
+    }
+    seenMethodIds.add(effectiveId)
+
+    if (method.type === "credentials") {
+      if (!Array.isArray(method.fields) || method.fields.length === 0) {
+        failValidation(
+          `Validation error: Auth method '${effectiveId}' must define a non-empty 'fields' array.`
+        )
+      }
+
+      const seenFieldIds = new Set<string>()
+      for (const field of method.fields) {
+        const fieldId = field.id?.trim() ?? ""
+        if (fieldId.length === 0) {
+          failValidation(
+            `Validation error: Auth method '${effectiveId}' contains a field with an empty 'id'.`
+          )
+        }
+        if (seenFieldIds.has(fieldId)) {
+          failValidation(
+            `Validation error: Duplicate field id '${fieldId}' in auth method '${effectiveId}'.`
+          )
+        }
+        seenFieldIds.add(fieldId)
+
+        if (typeof field.name !== "string" || field.name.trim().length === 0) {
+          failValidation(
+            `Validation error: Field '${fieldId}' in auth method '${effectiveId}' must define a non-empty 'name'.`
+          )
+        }
+      }
+
+      if (method.helpURL !== undefined && !isValidHttpURL(method.helpURL)) {
+        failValidation(
+          `Validation error: Auth method '${effectiveId}' has an invalid 'helpURL'. Expected an http(s) URL.`
+        )
+      }
+    } else if (method.type === "oauth") {
+      if (
+        typeof method.authorizeURL !== "string" ||
+        !isValidHttpURL(method.authorizeURL)
+      ) {
+        failValidation(
+          `Validation error: Auth method '${effectiveId}' has an invalid 'authorizeURL'. Expected an http(s) URL.`
+        )
+      }
+      if (
+        typeof method.clientId !== "string" ||
+        method.clientId.trim().length === 0
+      ) {
+        failValidation(
+          `Validation error: Auth method '${effectiveId}' must define a non-empty 'clientId'.`
+        )
+      }
+    } else {
+      failValidation(
+        `Validation error: Unsupported auth method type '${String((method as { type?: unknown }).type)}'.`
+      )
+    }
+  }
+}
+
+export default function teeviPlugin(config: TeeviPluginConfig): Plugin {
+  validateAuthConfig(config)
 
   log("Reading package.json...")
 
@@ -260,7 +440,7 @@ function createManifest(options: {
     homepage: extensionPackage.homepage,
     iconResourceName: config.iconResourceName ?? "icon.png",
     inputs: config.inputs ?? [],
-    credentials: config.credentials ?? [],
+    auth: config.auth,
     note: config.note,
     sdkVersion: sdkVersion,
   } satisfies Manifest

@@ -4,7 +4,7 @@
 
 ## Plugin Export and Signature
 
-`@teeviapp/vite` has a single default export and **no named type exports**:
+`@teeviapp/vite` exposes `teeviPlugin` as its default export alongside named TypeScript configuration types:
 
 ```typescript
 import type { Plugin } from "vite"
@@ -13,29 +13,72 @@ export default function teeviPlugin(config: TeeviPluginConfig): Plugin
 ```
 
 - **Peer dependency**: `vite: "^6.0.0"`.
-- **If you need the config type in TypeScript**, extract it via `Parameters<typeof teevi>[0]`.
+- **Named type exports**: `TeeviPluginConfig`, `TeeviExtensionCapability`, `TeeviExtensionInput`, `TeeviAuthConfig`, `TeeviAuthMethod`, `TeeviAuthField`, `TeeviAuthFieldType`.
 
 ```typescript
-import teevi from "@teeviapp/vite"
-
-type TeeviConfig = Parameters<typeof teevi>[0]
+import teevi, { type TeeviPluginConfig } from "@teeviapp/vite"
 ```
 
 ## Configuration Reference
 
-Internal types used by `teeviPlugin`:
-
 ```typescript
-type TeeviExtensionCapability = "metadata" | "video" | "feed" | "live" | "auth"
+export type TeeviExtensionCapability =
+  | "metadata"
+  | "video"
+  | "feed"
+  | "live"
+  | "auth"
 
-type TeeviExtensionInput = {
+export type TeeviExtensionInput = {
   id: string
   name: string
   required: boolean
   secret?: boolean
 }
 
-type TeeviPluginConfig = {
+export type TeeviAuthFieldType =
+  | "text"
+  | "username"
+  | "email"
+  | "password"
+  | "url"
+  | "otp"
+
+export type TeeviAuthField = {
+  id: string
+  name: string
+  required: boolean
+  secret?: boolean
+  type?: TeeviAuthFieldType
+  placeholder?: string
+  description?: string
+}
+
+export type TeeviAuthMethod =
+  | {
+      type: "credentials"
+      id?: string
+      label?: string
+      fields: TeeviAuthField[]
+      helpURL?: string
+    }
+  | {
+      type: "oauth"
+      id?: string
+      label?: string
+      authorizeURL: string
+      clientId: string
+      scopes?: string[]
+      pkce?: boolean
+      queryParams?: Record<string, string>
+    }
+
+export type TeeviAuthConfig = {
+  required: boolean
+  methods: [TeeviAuthMethod, ...TeeviAuthMethod[]]
+}
+
+export type TeeviPluginConfig = {
   name: string
   entry?: string
   minify?: boolean
@@ -43,45 +86,52 @@ type TeeviPluginConfig = {
   iconResourceName?: string
   capabilities: TeeviExtensionCapability[]
   inputs?: TeeviExtensionInput[]
-  credentials?: TeeviExtensionInput[]
+  auth?: TeeviAuthConfig
   note?: string
 }
 ```
 
 ### TeeviPluginConfig Options
 
-| Option             | Type                         | Required | Default          | Description                                                                                                                                |
-| :----------------- | :--------------------------- | :------- | :--------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`             | `string`                     | Yes      | —                | Human-readable display name written to `manifest.name`.                                                                                    |
-| `capabilities`     | `TeeviExtensionCapability[]` | Yes      | —                | Enabled capabilities (`"metadata"`, `"video"`, `"feed"`, `"live"`, `"auth"`). Deduplicated via `Set` in `manifest.json`.                   |
-| `entry`            | `string`                     | No       | `"src/index.ts"` | Entry point file path passed to Vite `build.lib.entry`.                                                                                    |
-| `minify`           | `boolean`                    | No       | `true`           | Enables or disables bundle minification (`build.minify`).                                                                                  |
-| `assetsDir`        | `string`                     | No       | `"public"`       | Source directory containing the icon asset. Sets Vite `publicDir`.                                                                         |
-| `iconResourceName` | `string`                     | No       | `"icon.png"`     | Filename of the icon inside `assetsDir` and copied to `dist/`.                                                                             |
-| `inputs`           | `TeeviExtensionInput[]`      | No       | `[]`             | User-configurable inputs read at runtime via `Teevi.getInputValueById(id)`.                                                                |
-| `credentials`      | `TeeviExtensionInput[]`      | No       | `[]`             | Login fields collected by the host UI and passed to `TeeviAuthExtension.login`. Required and non-empty when `"auth"` is in `capabilities`. |
-| `note`             | `string`                     | No       | `undefined`      | Optional note included in `manifest.note` when defined.                                                                                    |
+| Option             | Type                         | Required | Default          | Description                                                                                                                                      |
+| :----------------- | :--------------------------- | :------- | :--------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | `string`                     | Yes      | —                | Human-readable display name written to `manifest.name`.                                                                                          |
+| `capabilities`     | `TeeviExtensionCapability[]` | Yes      | —                | Enabled capabilities (`"metadata"`, `"video"`, `"feed"`, `"live"`, `"auth"`). Deduplicated via `Set` in `manifest.json`.                         |
+| `entry`            | `string`                     | No       | `"src/index.ts"` | Entry point file path passed to Vite `build.lib.entry`.                                                                                          |
+| `minify`           | `boolean`                    | No       | `true`           | Enables or disables bundle minification (`build.minify`).                                                                                        |
+| `assetsDir`        | `string`                     | No       | `"public"`       | Source directory containing the icon asset. Sets Vite `publicDir`.                                                                               |
+| `iconResourceName` | `string`                     | No       | `"icon.png"`     | Filename of the icon inside `assetsDir` and copied to `dist/`.                                                                                   |
+| `inputs`           | `TeeviExtensionInput[]`      | No       | `[]`             | User-configurable inputs read at runtime via `Teevi.getInputValueById(id)`.                                                                      |
+| `auth`             | `TeeviAuthConfig`            | No       | `undefined`      | Authentication configuration (`required` + non-empty `methods`). Required when `"auth"` is in `capabilities`; forbidden when `"auth"` is absent. |
+| `note`             | `string`                     | No       | `undefined`      | Optional note included in `manifest.note` when defined.                                                                                          |
 
 ### TeeviExtensionInput Fields
 
-Used for both `inputs` and `credentials`:
-
 | Field      | Type      | Required | Default     | Description                                                                        |
 | :--------- | :-------- | :------- | :---------- | :--------------------------------------------------------------------------------- |
-| `id`       | `string`  | Yes      | —           | Unique key passed to `Teevi.getInputValueById(id)` or `credentials[id]`.           |
+| `id`       | `string`  | Yes      | —           | Unique key passed to `Teevi.getInputValueById(id)`.                                |
 | `name`     | `string`  | Yes      | —           | Label shown in the Teevi client UI.                                                |
 | `required` | `boolean` | Yes      | —           | Whether the client requires a value from the user.                                 |
 | `secret`   | `boolean` | No       | `undefined` | When `true`, masks sensitive input values (passwords, API keys, tokens) in the UI. |
 
+### TeeviAuthConfig & TeeviAuthMethod
+
+- `required`: When `true`, the host guides the user to sign in before using the extension; when `false`, sign-in is optional.
+- `methods`: Non-empty array of `"credentials"` and/or `"oauth"` methods (ordered by UI preference). Each method has an effective identifier `method.id ?? method.type`, which must be unique across `methods`.
+  - **`credentials`**: Form-based sign-in (username/password, server URL, or API token). Requires a non-empty `fields` array with unique `id`s and supports an optional `helpURL` (`http:` / `https:`).
+  - **`oauth`**: OAuth 2.0 Authorization Code flow driven by the host browser session (`ASWebAuthenticationSession`). Requires a valid `http(s)` `authorizeURL` and non-empty `clientId`; supports optional `scopes`, `pkce` (default `true`), and `queryParams`.
+
 ## Validation and Error Behavior
 
-| Condition                                                                     | Behavior                                                                                                                                                                               |
-| :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities` includes `"auth"` and `credentials` is missing or empty (`[]`) | Throws synchronously when calling `teevi(config)`: `Error("Validation error: The 'auth' capability is enabled, but 'credentials' are missing or empty in the plugin configuration.")`. |
-| `./package.json` cannot be read or contains invalid JSON                      | Logs an error and rethrows during the `writeBundle` build hook.                                                                                                                        |
-| `dist/main.js` chunk is missing or empty in the Rollup bundle                 | Logs `No main.js found in bundle` and skips writing `manifest.json`.                                                                                                                   |
-| `<assetsDir>/<iconResourceName>` does not exist                               | Silently skips copying the icon file; `iconResourceName` is still written to `manifest.json`.                                                                                          |
-| Duplicate entries in `capabilities`                                           | Silently deduplicated via `[...new Set(config.capabilities)]`.                                                                                                                         |
+| Condition                                                                   | Behavior                                                                                                                                                  |
+| :-------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities` includes `"auth"` and `auth` is missing                      | Throws synchronously when calling `teevi(config)`: `Error("Validation error: The 'auth' capability is enabled, but 'auth' configuration is missing...")`. |
+| `auth` is provided without `"auth"` in `capabilities`                       | Throws synchronously: `Error("Validation error: 'auth' configuration is provided, but the 'auth' capability is not enabled in 'capabilities'.")`.         |
+| `auth.methods` is empty, has duplicate IDs, invalid URLs, or missing fields | Throws synchronously with a descriptive `Validation error: ...` message.                                                                                  |
+| `./package.json` cannot be read or contains invalid JSON                    | Logs an error and rethrows during the `writeBundle` build hook.                                                                                           |
+| `dist/main.js` chunk is missing or empty in the Rollup bundle               | Logs `No main.js found in bundle` and skips writing `manifest.json`.                                                                                      |
+| `<assetsDir>/<iconResourceName>` does not exist                             | Silently skips copying the icon file; `iconResourceName` is still written to `manifest.json`.                                                             |
+| Duplicate entries in `capabilities`                                         | Silently deduplicated via `[...new Set(config.capabilities)]`.                                                                                            |
 
 ## Build Behavior and Generated Manifest
 
@@ -120,7 +170,7 @@ During `writeBundle`, the plugin computes the SHA-256 hex digest of `dist/main.j
 | `capabilities`     | `TeeviExtensionCapability[]` | Deduplicated `config.capabilities`                                           |
 | `iconResourceName` | `string`                     | `config.iconResourceName` (fallback: `"icon.png"`)                           |
 | `inputs`           | `TeeviExtensionInput[]`      | `config.inputs` (fallback: `[]`)                                             |
-| `credentials`      | `TeeviExtensionInput[]`      | `config.credentials` (fallback: `[]`)                                        |
+| `auth`             | `TeeviAuthConfig` (optional) | `config.auth` (omitted from JSON if `undefined`)                             |
 | `note`             | `string` (optional)          | `config.note` (omitted from JSON if `undefined`)                             |
 | `sdkVersion`       | `string`                     | Version of `@teeviapp/vite` (currently `"0.11.0"`)                           |
 
@@ -166,10 +216,29 @@ export default defineConfig({
       iconResourceName: "icon.png",
       capabilities: ["metadata", "video", "auth"],
       inputs: [{ id: "mirror", name: "Preferred Mirror URL", required: false }],
-      credentials: [
-        { id: "username", name: "Username", required: true },
-        { id: "password", name: "Password", required: true, secret: true },
-      ],
+      auth: {
+        required: true,
+        methods: [
+          {
+            type: "credentials",
+            fields: [
+              {
+                id: "username",
+                name: "Username",
+                type: "username",
+                required: true,
+              },
+              {
+                id: "password",
+                name: "Password",
+                type: "password",
+                required: true,
+                secret: true,
+              },
+            ],
+          },
+        ],
+      },
       note: "Requires an active account.",
     }),
   ],
@@ -196,19 +265,29 @@ Generated `dist/manifest.json` after running `npm run build`:
       "required": false
     }
   ],
-  "credentials": [
-    {
-      "id": "username",
-      "name": "Username",
-      "required": true
-    },
-    {
-      "id": "password",
-      "name": "Password",
-      "required": true,
-      "secret": true
-    }
-  ],
+  "auth": {
+    "required": true,
+    "methods": [
+      {
+        "type": "credentials",
+        "fields": [
+          {
+            "id": "username",
+            "name": "Username",
+            "type": "username",
+            "required": true
+          },
+          {
+            "id": "password",
+            "name": "Password",
+            "type": "password",
+            "required": true,
+            "secret": true
+          }
+        ]
+      }
+    ]
+  },
   "note": "Requires an active account.",
   "sdkVersion": "0.11.0"
 }
@@ -216,8 +295,7 @@ Generated `dist/manifest.json` after running `npm run build`:
 
 ## What NOT to Do
 
-- **Do not import `TeeviPluginConfig`, `TeeviExtensionCapability`, or `TeeviExtensionInput` as named imports from `@teeviapp/vite`.** Only the default export `teeviPlugin` exists.
-- **Do not enable `"auth"` in `capabilities` without a non-empty `credentials` array.** Plugin initialization throws synchronously.
+- **Do not enable `"auth"` in `capabilities` without a valid `auth` configuration (or configure `auth` without `"auth"` in `capabilities`).** Plugin initialization throws synchronously.
 - **Do not override `build.lib.formats`, `build.lib.name`, or `build.lib.fileName`.** The Teevi host expects an IIFE bundle at `dist/main.js` exposing the global `teevi` variable.
 - **Do not expect arbitrary files in `public/` to be copied into `dist/`.** `copyPublicDir` is forced to `false`; only `<assetsDir>/<iconResourceName>` is copied.
 - **Do not edit `dist/manifest.json` manually after building.** Modifying `dist/main.js` or `manifest.json` out of sync invalidates the SHA-256 `hash` field.

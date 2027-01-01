@@ -5,10 +5,10 @@ This document is a compact, deterministic specification for LLMs, coding agents,
 ## Mandatory Invariants
 
 1. **Type-only core package**: `@teeviapp/core` exports only TypeScript types (`export type *`). Always use `import type { ... } from "@teeviapp/core"`. Never generate value imports from `@teeviapp/core`.
-2. **Default-only plugin package**: `@teeviapp/vite` exports only `export default function teeviPlugin(config: TeeviPluginConfig): Plugin`. Never import named types from `@teeviapp/vite`; use `Parameters<typeof teevi>[0]` if a config type annotation is required.
+2. **Vite plugin exports**: `@teeviapp/vite` exports `export default function teeviPlugin(config: TeeviPluginConfig): Plugin` and named configuration types (`TeeviPluginConfig`, `TeeviAuthConfig`, `TeeviAuthMethod`, `TeeviAuthField`, `TeeviAuthFieldType`, `TeeviExtensionCapability`, `TeeviExtensionInput`).
 3. **Single default export in entry point**: Export the extension object via `export default { ... } satisfies <ExtensionType>`. Never add named exports to `src/index.ts` (Rollup changes IIFE exposure from `teevi.<method>` to `teevi.default.<method>`).
-4. **Global `Teevi` runtime object**: Access `Teevi.language`, `Teevi.userAgent`, `Teevi.getInputValueById(id)`, `Teevi.storage`, and `Teevi.cache` as globals inside method bodies — never at top-level module scope and never via `import { Teevi }`. Guard optional persistence APIs (`Teevi.storage?.get(...)`, `Teevi.cache?.get(...)`) because hosts may omit them. Note that `Teevi.getSession()`, `Teevi.setSession()`, and `Teevi.clearSession()` are declared in `@teeviapp/core` for the `auth` capability and are not yet available in all host runtimes.
-5. **Auth capability requires credentials**: If `vite.config.ts` includes `"auth"` in `capabilities`, `credentials` MUST be a non-empty array or the plugin throws synchronously at config load time.
+4. **Global `Teevi` runtime object**: Access `Teevi.language`, `Teevi.userAgent`, `Teevi.getInputValueById(id)`, `Teevi.storage`, `Teevi.cache`, and `Teevi.auth` as globals inside method bodies — never at top-level module scope and never via `import { Teevi }`. Guard optional runtime namespaces (`Teevi.storage?.get(...)`, `Teevi.cache?.get(...)`, `Teevi.auth?.getSession()`). Do not call `Teevi.auth` inside `auth.*` lifecycle hooks (`refreshSession`, `signOut`).
+5. **Auth capability requires `auth` config**: If `vite.config.ts` includes `"auth"` in `capabilities`, `auth` (`required` + non-empty `methods`) MUST be provided; conversely, `auth` cannot be configured without `"auth"` in `capabilities`. Otherwise the plugin throws synchronously at config load time.
 6. **Inherited metadata methods**: Both `TeeviVideoExtension` and `TeeviFeedExtension` extend `TeeviMetadataExtension`. Always implement `fetchShowsByQuery`, `fetchShow`, and `fetchEpisodes` alongside their own methods.
 7. **Exact unit and date formats**:
    - `TeeviShow.releaseDate`: `"yyyy-MM-dd"` (e.g., `"2025-03-14"`).
@@ -23,13 +23,13 @@ This document is a compact, deterministic specification for LLMs, coding agents,
 
 ## Capability to Interface Mapping
 
-| Capability (`vite.config.ts`) | TypeScript Interface (`@teeviapp/core`) | Inherits                 | Required Methods                                                                                                                                                                                                          | Optional Methods                                                                                    | Extra `vite.config.ts` Requirement                      |
-| :---------------------------- | :-------------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------ |
-| `"metadata"`                  | `TeeviMetadataExtension`                | —                        | `fetchShowsByQuery(query: string): Promise<TeeviShowEntry[]>`, `fetchShow(showId: string): Promise<TeeviShow>`, `fetchEpisodes(showId: string, season: number): Promise<TeeviShowEpisode[]>`                              | —                                                                                                   | None                                                    |
-| `"video"`                     | `TeeviVideoExtension`                   | `TeeviMetadataExtension` | All `TeeviMetadataExtension` methods + `fetchVideoAssets(mediaId: string): Promise<TeeviVideoAsset[]>`                                                                                                                    | —                                                                                                   | Include `"metadata"` and `"video"` in `capabilities`    |
-| `"feed"`                      | `TeeviFeedExtension`                    | `TeeviMetadataExtension` | All `TeeviMetadataExtension` methods + `fetchFeedCollections(): Promise<TeeviFeedCollection[]>`, `fetchTrendingShows(): Promise<TeeviShow[]>`                                                                             | —                                                                                                   | Include `"metadata"` and `"feed"` in `capabilities`     |
-| `"live"`                      | `TeeviLiveExtension`                    | —                        | `fetchLiveChannels(): Promise<TeeviLiveChannel[]>`, `fetchChannelPrograms(startDate?: string, endDate?: string): Promise<TeeviLiveProgram[]>`, `fetchLiveVideoAsset(channelId: string): Promise<TeeviVideoAsset \| null>` | —                                                                                                   | Include `"live"` in `capabilities`                      |
-| `"auth"`                      | `TeeviAuthExtension`                    | —                        | `login(credentials: Record<string, string>): Promise<TeeviSession>`                                                                                                                                                       | `logout?: () => Promise<void>`, `refreshSession?: (session: TeeviSession) => Promise<TeeviSession>` | Non-empty `credentials: TeeviExtensionInput[]` required |
+| Capability (`vite.config.ts`) | TypeScript Interface (`@teeviapp/core`) | Inherits                 | Required Methods                                                                                                                                                                                                          | Optional Methods                                                                                          | Extra `vite.config.ts` Requirement                                        |
+| :---------------------------- | :-------------------------------------- | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| `"metadata"`                  | `TeeviMetadataExtension`                | —                        | `fetchShowsByQuery(query: string): Promise<TeeviShowEntry[]>`, `fetchShow(showId: string): Promise<TeeviShow>`, `fetchEpisodes(showId: string, season: number): Promise<TeeviShowEpisode[]>`                              | —                                                                                                         | None                                                                      |
+| `"video"`                     | `TeeviVideoExtension`                   | `TeeviMetadataExtension` | All `TeeviMetadataExtension` methods + `fetchVideoAssets(mediaId: string): Promise<TeeviVideoAsset[]>`                                                                                                                    | —                                                                                                         | Include `"metadata"` and `"video"` in `capabilities`                      |
+| `"feed"`                      | `TeeviFeedExtension`                    | `TeeviMetadataExtension` | All `TeeviMetadataExtension` methods + `fetchFeedCollections(): Promise<TeeviFeedCollection[]>`, `fetchTrendingShows(): Promise<TeeviShow[]>`                                                                             | —                                                                                                         | Include `"metadata"` and `"feed"` in `capabilities`                       |
+| `"live"`                      | `TeeviLiveExtension`                    | —                        | `fetchLiveChannels(): Promise<TeeviLiveChannel[]>`, `fetchChannelPrograms(startDate?: string, endDate?: string): Promise<TeeviLiveProgram[]>`, `fetchLiveVideoAsset(channelId: string): Promise<TeeviVideoAsset \| null>` | —                                                                                                         | Include `"live"` in `capabilities`                                        |
+| `"auth"`                      | `TeeviAuthExtension`                    | —                        | `auth.signInWithCredentials` and/or `auth.signInWithOAuth` (returning `Promise<TeeviAuthResult>`)                                                                                                                         | `auth.refreshSession?(session): Promise<TeeviAuthRefreshResult>`, `auth.signOut?(session): Promise<void>` | Valid `auth: TeeviAuthConfig` (`required` + non-empty `methods`) required |
 
 ## Anti-Patterns (What NOT to Do)
 
@@ -37,7 +37,6 @@ This document is a compact, deterministic specification for LLMs, coding agents,
 | :------------------------------------------------------------------- | :----------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------- |
 | `import { TeeviVideoExtension } from "@teeviapp/core"`               | `import type { TeeviVideoExtension } from "@teeviapp/core"`                                | `@teeviapp/core` uses `export type *`; breaks under `verbatimModuleSyntax: true`.                      |
 | `import { Teevi } from "@teeviapp/core"`                             | Access global `Teevi` directly inside methods                                              | `Teevi` is injected globally by the runtime and declared via `declare global`.                         |
-| `import type { TeeviPluginConfig } from "@teeviapp/vite"`            | `type Config = Parameters<typeof teevi>[0]`                                                | `@teeviapp/vite` only has a default export.                                                            |
 | `export const helper = () => {}; export default { ... }`             | Keep helpers non-exported; only `export default { ... }`                                   | Mixed exports change Rollup IIFE output from `teevi.<method>` to `teevi.default.<method>`.             |
 | `satisfies TeeviVideoExtension` with only `fetchVideoAssets`         | Implement `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`, and `fetchVideoAssets`        | `TeeviVideoExtension` extends `TeeviMetadataExtension`.                                                |
 | `category: "popular"` in `TeeviFeedCollection`                       | `category: "hot"`                                                                          | `"popular"` is not in `TeeviFeedCategory` (`"new" \| "hot" \| "recommended" \| "movies" \| "series"`). |
@@ -48,13 +47,13 @@ This document is a compact, deterministic specification for LLMs, coding agents,
 | `hardsubLanguage: "en"` for HLS soft subtitles                       | Omit `hardsubLanguage`                                                                     | `hardsubLanguage` is strictly for burned-in hardcoded subtitles.                                       |
 | Using `server: "Italian Dub"` to separate languages                  | Use `language: "it"` (and `label` for editions)                                            | Same `(language, hardsubLanguage, label)` groups items as fallback mirrors regardless of `server`.     |
 | Throwing in `fetchLiveVideoAsset` when offline                       | `return null`                                                                              | Offline channels must return `null`.                                                                   |
-| `teevi({ name: "App", capabilities: ["auth"] })`                     | Provide non-empty `credentials: [...]`                                                     | Plugin throws synchronously when `"auth"` is enabled without `credentials`.                            |
+| `teevi({ name: "App", capabilities: ["auth"] })`                     | Provide valid `auth: { required, methods: [...] }`                                         | Plugin throws synchronously when `"auth"` is enabled without `auth` config.                            |
 | `response.blob()` / `arrayBuffer()` / `new Headers()`                | Use `url`, `ok`, `status`, `statusText`, `headers.get/has/keys/values`, `json()`, `text()` | Only those response properties and read-only header methods are exposed.                               |
 | `throw "Not found"`                                                  | `throw new Error("Not found")`                                                             | Preserves error names and stack traces.                                                                |
 | Caching data across calls in module vars or `localStorage`           | Use `Teevi.cache` (optional `ttlSeconds`) or `Teevi.storage`                               | Module-level state does not persist across calls and `localStorage` is unavailable.                    |
 | `setTimeout`, `atob`, `btoa`, `TextEncoder`, `crypto`                | Pure ES2020 JavaScript or sandbox-provided APIs only                                       | These globals are unavailable in the sandbox.                                                          |
 | `const token = Teevi.getInputValueById("token")` at top level        | Call `Teevi.getInputValueById("token")` inside methods                                     | Inputs are injected per execution before calling the target method.                                    |
-| `Teevi.storage.set("token", jwt)` / `Teevi.cache.set("key", secret)` | Return `TeeviSession` from `login` / `refreshSession` or use `secret: true` inputs         | Neither `storage` nor `cache` is encrypted Keychain storage.                                           |
+| `Teevi.storage.set("token", jwt)` / `Teevi.cache.set("key", secret)` | Return `TeeviSession` (`secrets`) from `auth.signInWith*` / `auth.refreshSession`          | Neither `storage` nor `cache` is encrypted Keychain storage.                                           |
 
 ## Canonical Templates
 
@@ -290,10 +289,29 @@ export default defineConfig({
     teevi({
       name: "Authenticated Video Extension",
       capabilities: ["metadata", "video", "auth"],
-      credentials: [
-        { id: "username", name: "Username", required: true },
-        { id: "password", name: "Password", required: true, secret: true },
-      ],
+      auth: {
+        required: true,
+        methods: [
+          {
+            type: "credentials",
+            fields: [
+              {
+                id: "username",
+                name: "Username",
+                type: "username",
+                required: true,
+              },
+              {
+                id: "password",
+                name: "Password",
+                type: "password",
+                required: true,
+                secret: true,
+              },
+            ],
+          },
+        ],
+      },
     }),
   ],
 })
@@ -304,7 +322,6 @@ export default defineConfig({
 ```typescript
 import type {
   TeeviAuthExtension,
-  TeeviSession,
   TeeviShow,
   TeeviShowEntry,
   TeeviShowEpisode,
@@ -314,6 +331,11 @@ import type {
 
 const API_BASE = "https://api.example.com"
 
+type AuthSecrets = {
+  accessToken: string
+  refreshToken: string
+}
+
 type LoginResponse = {
   accessToken: string
   refreshToken: string
@@ -322,17 +344,22 @@ type LoginResponse = {
 }
 
 async function fetchAuthorizedJson<T>(url: string): Promise<T> {
-  const session = await Teevi.getSession()
+  let session = await Teevi.auth?.getSession<AuthSecrets>()
   if (!session) {
     throw new Error("Please sign in to access this content.")
   }
 
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${session.token}` },
+  let response = await fetch(url, {
+    headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
   })
   if (response.status === 401) {
-    await Teevi.clearSession()
-    throw new Error("Session expired. Please sign in again.")
+    session = await Teevi.auth?.refreshSession<AuthSecrets>()
+    if (!session) {
+      throw new Error("Session expired. Please sign in again.")
+    }
+    response = await fetch(url, {
+      headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
+    })
   }
   if (!response.ok) {
     throw new Error(`Request failed (${response.status}): ${url}`)
@@ -341,57 +368,71 @@ async function fetchAuthorizedJson<T>(url: string): Promise<T> {
 }
 
 export default {
-  login: async (credentials: Record<string, string>): Promise<TeeviSession> => {
-    const response = await fetch(`${API_BASE}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: credentials.username,
-        password: credentials.password,
-      }),
-    })
-    if (!response.ok) {
-      throw new Error("Invalid username or password")
-    }
-    const data = (await response.json()) as LoginResponse
-    return {
-      token: data.accessToken,
-      refreshToken: data.refreshToken,
-      expiresAt: Date.now() + data.expiresInSeconds * 1000,
-      user: { username: data.username },
-    }
-  },
+  auth: {
+    signInWithCredentials: async (credentials) => {
+      const response = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: credentials.username,
+          password: credentials.password,
+        }),
+      })
+      if (response.status === 401 || response.status === 403) {
+        return {
+          status: "rejected",
+          message: "Invalid username or password.",
+        }
+      }
+      if (!response.ok) {
+        throw new Error(`Sign-in failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as LoginResponse
+      return {
+        status: "authenticated",
+        session: {
+          secrets: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          },
+          expiresAt: Date.now() + data.expiresInSeconds * 1000,
+          account: { username: data.username },
+        },
+      }
+    },
 
-  refreshSession: async (session: TeeviSession): Promise<TeeviSession> => {
-    if (!session.refreshToken) {
-      throw new Error("Missing refresh token")
-    }
-    const response = await fetch(`${API_BASE}/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    })
-    if (!response.ok) {
-      throw new Error("Session refresh failed")
-    }
-    const data = (await response.json()) as LoginResponse
-    return {
-      token: data.accessToken,
-      refreshToken: data.refreshToken,
-      expiresAt: Date.now() + data.expiresInSeconds * 1000,
-      user: session.user,
-    }
-  },
+    refreshSession: async (session) => {
+      const response = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: session.secrets.refreshToken }),
+      })
+      if (response.status === 401 || response.status === 403) {
+        return { status: "expired", reason: "Session revoked." }
+      }
+      if (!response.ok) {
+        throw new Error(`Session refresh failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as LoginResponse
+      return {
+        status: "refreshed",
+        session: {
+          secrets: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          },
+          expiresAt: Date.now() + data.expiresInSeconds * 1000,
+          account: session.account,
+        },
+      }
+    },
 
-  logout: async (): Promise<void> => {
-    const session = await Teevi.getSession()
-    if (!session) {
-      return
-    }
-    await fetch(`${API_BASE}/auth/logout`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session.token}` },
-    })
+    signOut: async (session) => {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
+      })
+    },
   },
 
   fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
@@ -420,5 +461,5 @@ export default {
       `${API_BASE}/media/${encodeURIComponent(mediaId)}/assets`
     )
   },
-} satisfies TeeviVideoExtension & TeeviAuthExtension
+} satisfies TeeviVideoExtension & TeeviAuthExtension<AuthSecrets>
 ```

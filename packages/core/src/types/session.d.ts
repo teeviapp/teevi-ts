@@ -1,23 +1,39 @@
 /**
- * Represents the user session containing authentication details and user profile info.
+ * Public user account metadata associated with an authenticated session.
+ *
+ * Displayed in the host UI and safe to cache outside the Keychain.
  */
-export type TeeviSession = {
-  /** The access token or credential used to authenticate requests. */
-  token: string
+export type TeeviAccount = {
+  id?: string
+  displayName?: string
+  username?: string
+  email?: string
+  avatarURL?: string
+}
 
-  /** The expiration timestamp of the token in epoch milliseconds. */
+/**
+ * Authenticated user session persisted securely by the host application.
+ *
+ * - `secrets` is stored encrypted in the host Keychain and never persisted in plaintext.
+ * - `expiresAt` enables proactive single-flight refresh by the host shortly before expiry.
+ * - `account` holds non-sensitive profile metadata for display in the host UI.
+ */
+export type TeeviSession<
+  TSecrets extends Record<string, string> = Record<string, string>,
+> = {
+  /**
+   * Secret key-value credentials persisted in the host Keychain
+   * (e.g., `{ accessToken, refreshToken }`, `{ apiKey }`, or `{ cookie, csrfToken }`).
+   */
+  secrets: TSecrets
+
+  /**
+   * Optional expiration timestamp in Unix epoch milliseconds.
+   * When set, the host may proactively invoke `auth.refreshSession` shortly before expiry
+   * (for example, ~60 seconds in advance).
+   */
   expiresAt?: number
 
-  /** Optional refresh token to acquire a new access token when expired. */
-  refreshToken?: string
-
-  /** User profile information associated with the session. */
-  user?: {
-    username?: string
-    email?: string
-    avatarURL?: string
-  }
-
-  /** Additional extension-specific metadata. */
-  metadata?: Record<string, any>
+  /** Optional public account profile displayed by the host UI. */
+  account?: TeeviAccount
 }

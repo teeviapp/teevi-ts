@@ -6,13 +6,13 @@ All types in `@teeviapp/core` are exported as types only (`export type *`). Alwa
 
 ## Capabilities Overview
 
-| Capability ID (`vite.config.ts`) | TypeScript Interface     | Extends                  | Required Methods                                                                                | Optional Methods           |
-| :------------------------------- | :----------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- | :------------------------- |
-| `"metadata"`                     | `TeeviMetadataExtension` | —                        | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`                                               | —                          |
-| `"video"`                        | `TeeviVideoExtension`    | `TeeviMetadataExtension` | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`, `fetchVideoAssets`                           | —                          |
-| `"feed"`                         | `TeeviFeedExtension`     | `TeeviMetadataExtension` | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`, `fetchFeedCollections`, `fetchTrendingShows` | —                          |
-| `"live"`                         | `TeeviLiveExtension`     | —                        | `fetchLiveChannels`, `fetchChannelPrograms`, `fetchLiveVideoAsset`                              | —                          |
-| `"auth"`                         | `TeeviAuthExtension`     | —                        | `login`                                                                                         | `logout`, `refreshSession` |
+| Capability ID (`vite.config.ts`) | TypeScript Interface     | Extends                  | Required Methods                                                                                | Optional Methods                      |
+| :------------------------------- | :----------------------- | :----------------------- | :---------------------------------------------------------------------------------------------- | :------------------------------------ |
+| `"metadata"`                     | `TeeviMetadataExtension` | —                        | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`                                               | —                                     |
+| `"video"`                        | `TeeviVideoExtension`    | `TeeviMetadataExtension` | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`, `fetchVideoAssets`                           | —                                     |
+| `"feed"`                         | `TeeviFeedExtension`     | `TeeviMetadataExtension` | `fetchShowsByQuery`, `fetchShow`, `fetchEpisodes`, `fetchFeedCollections`, `fetchTrendingShows` | —                                     |
+| `"live"`                         | `TeeviLiveExtension`     | —                        | `fetchLiveChannels`, `fetchChannelPrograms`, `fetchLiveVideoAsset`                              | —                                     |
+| `"auth"`                         | `TeeviAuthExtension`     | —                        | `auth.signInWithCredentials` and/or `auth.signInWithOAuth`                                      | `auth.refreshSession`, `auth.signOut` |
 
 ## TeeviMetadataExtension
 
@@ -515,65 +515,119 @@ export default {
 
 ## TeeviAuthExtension
 
-Integrates platform-managed authentication and session persistence. Requires `capabilities: ["auth"]` and a non-empty `credentials` array in `vite.config.ts`.
+Integrates host-managed authentication and Keychain-backed session persistence. Requires `capabilities: ["auth"]` and an `auth` configuration (`required` + non-empty `methods`) in `vite.config.ts`.
 
 > [!NOTE]
-> `TeeviAuthExtension` and `Teevi.getSession` / `Teevi.setSession` / `Teevi.clearSession` are part of the `@teeviapp/core` and `@teeviapp/vite` SDK contract; host runtime support for session storage is still pending.
+> `TeeviAuthExtension` and `Teevi.auth` (`getSession`, `refreshSession`, `invalidateSession`) are part of the `@teeviapp/core` and `@teeviapp/vite` SDK contract; host runtime support for session storage is still pending.
 
 ```typescript
-export type TeeviAuthExtension = {
-  login: (credentials: Record<string, string>) => Promise<TeeviSession>
-  logout?: () => Promise<void>
-  refreshSession?: (session: TeeviSession) => Promise<TeeviSession>
+export type TeeviOAuthCallback = {
+  code: string
+  redirectURL: string
+  codeVerifier?: string
+}
+
+export type TeeviAuthResult<
+  TSecrets extends Record<string, string> = Record<string, string>,
+> =
+  | { status: "authenticated"; session: TeeviSession<TSecrets> }
+  | { status: "rejected"; message?: string }
+
+export type TeeviAuthRefreshResult<
+  TSecrets extends Record<string, string> = Record<string, string>,
+> =
+  | { status: "refreshed"; session: TeeviSession<TSecrets> }
+  | { status: "expired"; reason?: string }
+
+export type TeeviAuthExtension<
+  TSecrets extends Record<string, string> = Record<string, string>,
+> = {
+  auth: TeeviAuthHandler<TSecrets>
 }
 ```
 
-### login
+`TeeviAuthHandler` requires **at least one** sign-in handler (`signInWithCredentials` and/or `signInWithOAuth`) and supports optional lifecycle hooks (`refreshSession`, `signOut`).
+
+### auth.signInWithCredentials
 
 ```typescript
-login: (credentials: Record<string, string>) => Promise<TeeviSession>
+signInWithCredentials: (credentials: Record<string, string>) =>
+  Promise<TeeviAuthResult<TSecrets>>
 ```
 
-Authenticates a user using values collected from the client UI.
+Signs in a user with field values collected from the host UI for a `type: "credentials"` method (covers username/password, server URL, and API token forms).
 
-| Parameter     | Type                     | Required | Description                                                            |
-| :------------ | :----------------------- | :------- | :--------------------------------------------------------------------- |
-| `credentials` | `Record<string, string>` | Yes      | Key-value map keyed by `credentials[].id` defined in `vite.config.ts`. |
+| Parameter     | Type                     | Required | Description                                                               |
+| :------------ | :----------------------- | :------- | :------------------------------------------------------------------------ |
+| `credentials` | `Record<string, string>` | Yes      | Key-value map keyed by `fields[].id` defined on the `credentials` method. |
 
-- **Returns**: `Promise<TeeviSession>` — the host persists the returned session securely.
-- **Errors and edge cases**: Throw an `Error` with a clear user-facing message when credentials are invalid or authentication fails. Set `expiresAt` in epoch milliseconds (`Date.now() + expiresInSeconds * 1000`).
+- **Returns**: `Promise<TeeviAuthResult<TSecrets>>`:
+  - `{ status: "authenticated", session }` — the host persists `session.secrets` securely in Keychain and caches `session.account` / `session.expiresAt` for UI and proactive refresh. Raw form values are discarded after the call.
+  - `{ status: "rejected", message? }` — domain-level auth rejection (wrong password, invalid API token, inactive subscription). Shown in the sign-in UI.
+- **Errors and edge cases**: Throw an `Error` only for unexpected or transient failures (network errors, timeouts, 5xx responses). Set `session.expiresAt` in epoch milliseconds (`Date.now() + expiresInSeconds * 1000`).
 
-### logout
+### auth.signInWithOAuth
 
 ```typescript
-logout?: () => Promise<void>
+signInWithOAuth: (callback: TeeviOAuthCallback) =>
+  Promise<TeeviAuthResult<TSecrets>>
 ```
 
-Optional hook to invalidate the active session on the remote server.
+Exchanges an authorization code obtained from the host browser flow (e.g., `ASWebAuthenticationSession`) for a `TeeviSession`. The host verifies `state` and, when `pkce` is enabled (default `true`), generates and passes `codeVerifier`.
 
-- **Parameters**: None.
+| Parameter               | Type     | Required | Description                                                      |
+| :---------------------- | :------- | :------- | :--------------------------------------------------------------- |
+| `callback.code`         | `string` | Yes      | Authorization code returned by the OAuth provider.               |
+| `callback.redirectURL`  | `string` | Yes      | Exact redirect URL used during the authorization request.        |
+| `callback.codeVerifier` | `string` | No       | PKCE S256 code verifier generated by the host when `pkce: true`. |
+
+- **Returns**: `Promise<TeeviAuthResult<TSecrets>>` (`"authenticated"` or `"rejected"`).
+- **Errors and edge cases**: Throw an `Error` only on transient network/server failures.
+
+### auth.refreshSession
+
+```typescript
+refreshSession?: (
+  session: TeeviSession<TSecrets>
+) => Promise<TeeviAuthRefreshResult<TSecrets>>
+```
+
+Optional hook called by the host with **single-flight guarantees** shortly before `session.expiresAt` (proactive refresh, e.g. ~60 seconds before expiry) or on demand when the extension invokes `Teevi.auth?.refreshSession()` after an HTTP 401.
+
+| Parameter | Type                     | Required | Description                                     |
+| :-------- | :----------------------- | :------- | :---------------------------------------------- |
+| `session` | `TeeviSession<TSecrets>` | Yes      | Current persisted session containing `secrets`. |
+
+- **Returns**: `Promise<TeeviAuthRefreshResult<TSecrets>>`:
+  - `{ status: "refreshed", session }` — host updates the persisted session.
+  - `{ status: "expired", reason? }` — session cannot be refreshed; host clears secrets and marks the extension as needing sign-in.
+- **Errors and edge cases**: Throw an `Error` only for transient failures (network/timeout/5xx) so the host preserves the existing session. Always use the `session` argument directly and **do not call `Teevi.auth`** inside `refreshSession` (it is omitted inside auth hooks to prevent re-entrancy).
+
+### auth.signOut
+
+```typescript
+signOut?: (session: TeeviSession<TSecrets>) => Promise<void>
+```
+
+Optional best-effort hook to revoke the active session on the remote server. The host always clears the local session even if this method throws.
+
+| Parameter | Type                     | Required | Description                   |
+| :-------- | :----------------------- | :------- | :---------------------------- |
+| `session` | `TeeviSession<TSecrets>` | Yes      | The session being signed out. |
+
 - **Returns**: `Promise<void>`.
-- **Errors and edge cases**: Read the current session with `await Teevi.getSession()` if the remote API requires a bearer token or refresh token to revoke access.
 
-### refreshSession
+### Examples
 
-```typescript
-refreshSession?: (session: TeeviSession) => Promise<TeeviSession>
-```
-
-Optional hook called automatically by the Teevi platform before `session.expiresAt`.
-
-| Parameter | Type           | Required | Description                                                                   |
-| :-------- | :------------- | :------- | :---------------------------------------------------------------------------- |
-| `session` | `TeeviSession` | Yes      | Current persisted session containing `refreshToken` (if previously returned). |
-
-- **Returns**: `Promise<TeeviSession>` — replacement session object persisted by the host.
-- **Errors and edge cases**: Throw an `Error` if `session.refreshToken` is missing or rejected by the upstream API so the host can clear the session and prompt the user to log in again.
-
-### Example
+Credentials + refresh + sign-out:
 
 ```typescript
-import type { TeeviAuthExtension, TeeviSession } from "@teeviapp/core"
+import type { TeeviAuthExtension } from "@teeviapp/core"
+
+type AuthSecrets = {
+  accessToken: string
+  refreshToken: string
+}
 
 type AuthApiResponse = {
   accessToken: string
@@ -584,62 +638,126 @@ type AuthApiResponse = {
 }
 
 export default {
-  login: async (credentials: Record<string, string>): Promise<TeeviSession> => {
-    const response = await fetch("https://api.example.com/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: credentials.username,
-        password: credentials.password,
-      }),
-    })
-    if (!response.ok) {
-      throw new Error("Invalid username or password")
-    }
-    const data = (await response.json()) as AuthApiResponse
-    return {
-      token: data.accessToken,
-      refreshToken: data.refreshToken,
-      expiresAt: Date.now() + data.expiresIn * 1000,
-      user: {
-        username: data.username,
-        email: data.email,
-      },
-    }
-  },
+  auth: {
+    signInWithCredentials: async (credentials) => {
+      const response = await fetch("https://api.example.com/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: credentials.username,
+          password: credentials.password,
+        }),
+      })
+      if (response.status === 401 || response.status === 403) {
+        return {
+          status: "rejected",
+          message: "Invalid username or password.",
+        }
+      }
+      if (!response.ok) {
+        throw new Error(`Sign-in failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as AuthApiResponse
+      return {
+        status: "authenticated",
+        session: {
+          secrets: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          },
+          expiresAt: Date.now() + data.expiresIn * 1000,
+          account: {
+            username: data.username,
+            email: data.email,
+          },
+        },
+      }
+    },
 
-  refreshSession: async (session: TeeviSession): Promise<TeeviSession> => {
-    if (!session.refreshToken) {
-      throw new Error("Missing refresh token")
-    }
-    const response = await fetch("https://api.example.com/auth/refresh", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    })
-    if (!response.ok) {
-      throw new Error("Session refresh failed")
-    }
-    const data = (await response.json()) as AuthApiResponse
-    return {
-      token: data.accessToken,
-      refreshToken: data.refreshToken,
-      expiresAt: Date.now() + data.expiresIn * 1000,
-      user: session.user,
-    }
-  },
+    refreshSession: async (session) => {
+      const response = await fetch("https://api.example.com/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: session.secrets.refreshToken }),
+      })
+      if (response.status === 401 || response.status === 403) {
+        return { status: "expired", reason: "Session revoked." }
+      }
+      if (!response.ok) {
+        throw new Error(`Session refresh failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as AuthApiResponse
+      return {
+        status: "refreshed",
+        session: {
+          secrets: {
+            accessToken: data.accessToken,
+            refreshToken: data.refreshToken,
+          },
+          expiresAt: Date.now() + data.expiresIn * 1000,
+          account: session.account,
+        },
+      }
+    },
 
-  logout: async (): Promise<void> => {
-    const session = await Teevi.getSession()
-    if (!session) {
-      return
-    }
-    await fetch("https://api.example.com/auth/logout", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session.token}` },
-    })
+    signOut: async (session) => {
+      await fetch("https://api.example.com/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
+      })
+    },
   },
-} satisfies TeeviAuthExtension
+} satisfies TeeviAuthExtension<AuthSecrets>
+```
+
+OAuth 2.0 Authorization Code exchange:
+
+```typescript
+import type { TeeviAuthExtension } from "@teeviapp/core"
+
+type OAuthSecrets = {
+  accessToken: string
+  refreshToken: string
+}
+
+export default {
+  auth: {
+    signInWithOAuth: async ({ code, redirectURL, codeVerifier }) => {
+      const response = await fetch("https://api.example.com/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grant_type: "authorization_code",
+          client_id: "your-client-id",
+          code,
+          redirect_uri: redirectURL,
+          ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
+        }),
+      })
+      if (response.status === 400 || response.status === 401) {
+        return { status: "rejected", message: "Authorization was rejected." }
+      }
+      if (!response.ok) {
+        throw new Error(`OAuth token exchange failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as {
+        access_token: string
+        refresh_token: string
+        expires_in: number
+      }
+      return {
+        status: "authenticated",
+        session: {
+          secrets: {
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token,
+          },
+          expiresAt: Date.now() + data.expires_in * 1000,
+        },
+      }
+    },
+  },
+} satisfies TeeviAuthExtension<OAuthSecrets>
 ```
 
 ## What NOT to Do

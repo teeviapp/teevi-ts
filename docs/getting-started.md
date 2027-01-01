@@ -41,7 +41,7 @@ The CLI asks the following prompts in order:
 | Author                 | Empty string           | Written to `package.json` `author`.                                                                                                                               |
 | Capabilities           | `metadata`, `video`    | Multi-select from `metadata`, `video`, `feed`, `live`, `auth`. At least 1 capability is required.                                                                 |
 
-When `auth` is selected, the CLI automatically adds default `credentials` entries (`username` and `password` with `secret: true`) to `vite.config.ts`.
+When `auth` is selected, the CLI automatically adds a default `auth` configuration (`required: true`, with a `credentials` method for `username` and `password`) to `vite.config.ts` and an `auth.signInWithCredentials` stub to `src/index.ts`.
 
 ### Generated Project Layout
 
@@ -184,7 +184,7 @@ export default {
 
 Combine extension interfaces using TypeScript intersections (`&`) and verify the default export with `satisfies`. Both `TeeviVideoExtension` and `TeeviFeedExtension` already extend `TeeviMetadataExtension`, so `TeeviMetadataExtension` does not need to be added separately to the type intersection.
 
-In `vite.config.ts`, declare every capability your extension implements (duplicates are automatically deduplicated via `Set` when generating `manifest.json`). When `"auth"` is included, `credentials` must be a non-empty array:
+In `vite.config.ts`, declare every capability your extension implements (duplicates are automatically deduplicated via `Set` when generating `manifest.json`). When `"auth"` is included, `auth` must define `required` and a non-empty `methods` array:
 
 ```typescript
 import { defineConfig } from "vite"
@@ -195,10 +195,29 @@ export default defineConfig({
     teevi({
       name: "Full Extension",
       capabilities: ["metadata", "video", "feed", "auth"],
-      credentials: [
-        { id: "username", name: "Username", required: true },
-        { id: "password", name: "Password", required: true, secret: true },
-      ],
+      auth: {
+        required: true,
+        methods: [
+          {
+            type: "credentials",
+            fields: [
+              {
+                id: "username",
+                name: "Username",
+                type: "username",
+                required: true,
+              },
+              {
+                id: "password",
+                name: "Password",
+                type: "password",
+                required: true,
+                secret: true,
+              },
+            ],
+          },
+        ],
+      },
     }),
   ],
 })
@@ -211,7 +230,6 @@ import type {
   TeeviAuthExtension,
   TeeviFeedCollection,
   TeeviFeedExtension,
-  TeeviSession,
   TeeviShow,
   TeeviShowEntry,
   TeeviShowEpisode,
@@ -279,19 +297,34 @@ export default {
     return (await response.json()) as TeeviShow[]
   },
 
-  login: async (credentials: Record<string, string>): Promise<TeeviSession> => {
-    const response = await fetch("https://api.example.com/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: credentials.username,
-        password: credentials.password,
-      }),
-    })
-    if (!response.ok) {
-      throw new Error("Invalid credentials")
-    }
-    return (await response.json()) as TeeviSession
+  auth: {
+    signInWithCredentials: async (credentials) => {
+      const response = await fetch("https://api.example.com/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: credentials.username,
+          password: credentials.password,
+        }),
+      })
+      if (response.status === 401 || response.status === 403) {
+        return { status: "rejected", message: "Invalid credentials" }
+      }
+      if (!response.ok) {
+        throw new Error(`Sign-in failed: HTTP ${response.status}`)
+      }
+      const data = (await response.json()) as {
+        accessToken: string
+        expiresIn: number
+      }
+      return {
+        status: "authenticated",
+        session: {
+          secrets: { accessToken: data.accessToken },
+          expiresAt: Date.now() + data.expiresIn * 1000,
+        },
+      }
+    },
   },
 } satisfies TeeviVideoExtension & TeeviFeedExtension & TeeviAuthExtension
 ```

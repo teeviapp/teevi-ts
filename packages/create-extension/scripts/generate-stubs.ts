@@ -30,6 +30,7 @@ const extensionInterfaces = [
 ]
 
 type MethodStub = {
+  namespace?: string
   name: string
   args: string[]
   returnType: string
@@ -38,13 +39,22 @@ type MethodStub = {
 
 const stubs: Record<string, MethodStub[]> = {}
 
-for (const typeName of extensionInterfaces) {
+function getTypeByName(typeName: string): Type {
   const sourceFile = project.getSourceFileOrThrow((f) => {
     return f.getTypeAlias(typeName) !== undefined
   })
   const typeAlias = sourceFile.getTypeAliasOrThrow(typeName)
-  const type = typeAlias.getType()
+  return typeAlias.getType()
+}
 
+for (const typeName of extensionInterfaces) {
+  if (typeName === "TeeviAuthExtension") {
+    const credentialsHandlerType = getTypeByName("TeeviCredentialsAuthHandler")
+    stubs[typeName] = extractMethodsFromType(credentialsHandlerType, "auth")
+    continue
+  }
+
+  const type = getTypeByName(typeName)
   stubs[typeName] = extractMethodsFromType(type)
 }
 
@@ -60,7 +70,7 @@ function cleanReturnType(typeText: string): string {
   })
 }
 
-function extractMethodsFromType(type: Type): MethodStub[] {
+function extractMethodsFromType(type: Type, namespace?: string): MethodStub[] {
   const methods: MethodStub[] = []
   const properties = type.getProperties()
 
@@ -82,6 +92,7 @@ function extractMethodsFromType(type: Type): MethodStub[] {
       }
 
       methods.push({
+        ...(namespace ? { namespace } : {}),
         name,
         args,
         returnType,

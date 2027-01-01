@@ -405,46 +405,68 @@ const program: TeeviLiveProgram = {
 
 ## Session Types
 
-### TeeviSession
+### TeeviAccount
 
-Represents a persisted user session returned by `TeeviAuthExtension.login` / `TeeviAuthExtension.refreshSession` and managed through `Teevi.getSession` / `Teevi.setSession` / `Teevi.clearSession`.
+Public account metadata displayed in the host UI and safe to cache outside the Keychain.
 
 ```typescript
-export type TeeviSession = {
-  token: string
-  expiresAt?: number
-  refreshToken?: string
-  user?: {
-    username?: string
-    email?: string
-    avatarURL?: string
-  }
-  metadata?: Record<string, any>
+export type TeeviAccount = {
+  id?: string
+  displayName?: string
+  username?: string
+  email?: string
+  avatarURL?: string
 }
 ```
 
-| Field          | Type                                                        | Required | Format / Notes                                                                     |
-| :------------- | :---------------------------------------------------------- | :------- | :--------------------------------------------------------------------------------- |
-| `token`        | `string`                                                    | Yes      | Access token or credential used to authenticate requests.                          |
-| `expiresAt`    | `number`                                                    | No       | Expiration timestamp in **epoch milliseconds** (e.g., `Date.now() + 3600 * 1000`). |
-| `refreshToken` | `string`                                                    | No       | Refresh token used to obtain a new access token before expiration.                 |
-| `user`         | `{ username?: string; email?: string; avatarURL?: string }` | No       | Optional user profile fields.                                                      |
-| `metadata`     | `Record<string, any>`                                       | No       | Optional extension-specific JSON-serializable metadata.                            |
+| Field         | Type     | Required | Format / Notes                           |
+| :------------ | :------- | :------- | :--------------------------------------- |
+| `id`          | `string` | No       | Stable provider user/account identifier. |
+| `displayName` | `string` | No       | Human-readable display name.             |
+| `username`    | `string` | No       | Account handle or login username.        |
+| `email`       | `string` | No       | Account email address.                   |
+| `avatarURL`   | `string` | No       | URL of the account avatar image.         |
+
+### TeeviSession
+
+Represents a persisted user session returned by `TeeviAuthExtension.auth` sign-in/refresh hooks and retrieved at runtime through `Teevi.auth?.getSession()` or `Teevi.auth?.refreshSession()`.
+
+```typescript
+export type TeeviSession<
+  TSecrets extends Record<string, string> = Record<string, string>,
+> = {
+  secrets: TSecrets
+  expiresAt?: number
+  account?: TeeviAccount
+}
+```
+
+| Field       | Type           | Required | Format / Notes                                                                                                                  |
+| :---------- | :------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| `secrets`   | `TSecrets`     | Yes      | Secret string map persisted encrypted in the host Keychain (e.g., `{ accessToken, refreshToken }`, `{ apiKey }`, `{ cookie }`). |
+| `expiresAt` | `number`       | No       | Expiration timestamp in **epoch milliseconds** (e.g., `Date.now() + 3600 * 1000`). Used by the host for proactive refresh.      |
+| `account`   | `TeeviAccount` | No       | Optional public account profile displayed by the host UI.                                                                       |
 
 ```typescript
 import type { TeeviSession } from "@teeviapp/core"
 
-const session: TeeviSession = {
-  token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example",
+type MySecrets = {
+  accessToken: string
+  refreshToken: string
+}
+
+const session: TeeviSession<MySecrets> = {
+  secrets: {
+    accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example",
+    refreshToken: "rt_example_98765",
+  },
   expiresAt: Date.now() + 3600 * 1000,
-  refreshToken: "rt_example_98765",
-  user: {
+  account: {
+    id: "usr-42",
+    displayName: "Alex Rivera",
     username: "alex",
     email: "alex@example.com",
     avatarURL: "https://cdn.example.com/avatars/alex.png",
-  },
-  metadata: {
-    tier: "standard",
   },
 }
 ```
@@ -457,4 +479,4 @@ const session: TeeviSession = {
 - **Do not pass non-`yyyy-MM-dd` strings to `TeeviShow.releaseDate`.** Avoid full ISO timestamps or locale-specific dates.
 - **Do not pass non-UTC or fractional-second timestamps to `TeeviLiveProgram.startDate` or `endDate`.** Use exact format `YYYY-MM-DDThh:mm:ssZ`.
 - **Do not include `seasons` on `kind: "movie"` shows.** Populate `seasons` only when `kind === "series"`.
-- **Do not put non-JSON-serializable values (`Date`, `Map`, `Set`, functions, class instances) in returned objects or `TeeviSession.metadata`.**
+- **Do not put non-string values inside `TeeviSession.secrets` or non-JSON-serializable values (`Date`, `Map`, `Set`, functions, class instances) in returned objects.**

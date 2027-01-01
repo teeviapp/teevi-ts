@@ -58,6 +58,11 @@ test("create-extension dist/index.js is a standalone CLI with inlined stubs and 
   }
 
   assert.ok(
+    bundle.includes("signInWithCredentials"),
+    "dist/index.js should include signInWithCredentials auth stub"
+  )
+
+  assert.ok(
     bundle.includes(corePkg.version),
     `dist/index.js should embed @teeviapp/core version ${corePkg.version}`
   )

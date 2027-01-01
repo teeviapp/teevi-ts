@@ -158,7 +158,6 @@ Example generated `dist/manifest.json`:
   "capabilities": ["metadata", "video"],
   "iconResourceName": "icon.png",
   "inputs": [],
-  "credentials": [],
   "sdkVersion": "0.11.0"
 }
 ```

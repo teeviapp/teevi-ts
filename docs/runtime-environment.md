@@ -14,7 +14,7 @@ Teevi executes extensions inside a sandboxed JavaScript runtime — not Node.js 
 `@teeviapp/core` augments the global scope with `Teevi`:
 
 ```typescript
-import type { TeeviCache, TeeviSession, TeeviStorage } from "@teeviapp/core"
+import type { TeeviAuth, TeeviCache, TeeviStorage } from "@teeviapp/core"
 
 export interface TeeviRuntime {
   readonly language?: string
@@ -22,9 +22,7 @@ export interface TeeviRuntime {
   getInputValueById(id: string): string | undefined
   readonly storage?: TeeviStorage
   readonly cache?: TeeviCache
-  getSession(): Promise<TeeviSession | null>
-  setSession(session: TeeviSession): Promise<void>
-  clearSession(): Promise<void>
+  readonly auth?: TeeviAuth
 }
 
 declare global {
@@ -36,19 +34,17 @@ TypeScript resolves the global `Teevi` identifier automatically once a file impo
 
 ### Properties and Methods
 
-| Member              | Signature / Type                           | Runtime Availability                | Description and Edge Cases                                                                                                                    |
-| :------------------ | :----------------------------------------- | :---------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
-| `language`          | `readonly language?: string`               | Available                           | Current device locale language code (e.g., `"en"`, `"it"`), or `undefined`. Always provide a fallback (e.g., `Teevi.language ?? "en"`).       |
-| `userAgent`         | `readonly userAgent?: string`              | Available                           | The `User-Agent` header configured on the host HTTP client (also sent automatically by `fetch`). May be `undefined`.                          |
-| `getInputValueById` | `(id: string) => string \| undefined`      | Available                           | Returns the configured value for an input declared under `inputs` in `vite.config.ts`, or `undefined` if unknown or unset.                    |
-| `storage`           | `readonly storage?: TeeviStorage`          | Available (optional)                | Durable, per-extension isolated async key-value store persisted across restarts and cache clears. May be `undefined` if disabled by the host. |
-| `cache`             | `readonly cache?: TeeviCache`              | Available (optional)                | Volatile, in-memory per-extension async key-value cache with optional TTL and automatic memory eviction. May be `undefined`.                  |
-| `getSession`        | `() => Promise<TeeviSession \| null>`      | SDK contract (host support pending) | Intended to retrieve the persisted user session, resolving to `null` when signed out.                                                         |
-| `setSession`        | `(session: TeeviSession) => Promise<void>` | SDK contract (host support pending) | Intended to persist or update the user session in host storage.                                                                               |
-| `clearSession`      | `() => Promise<void>`                      | SDK contract (host support pending) | Intended to clear the persisted user session.                                                                                                 |
+| Member              | Signature / Type                      | Runtime Availability                | Description and Edge Cases                                                                                                                    |
+| :------------------ | :------------------------------------ | :---------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
+| `language`          | `readonly language?: string`          | Available                           | Current device locale language code (e.g., `"en"`, `"it"`), or `undefined`. Always provide a fallback (e.g., `Teevi.language ?? "en"`).       |
+| `userAgent`         | `readonly userAgent?: string`         | Available                           | The `User-Agent` header configured on the host HTTP client (also sent automatically by `fetch`). May be `undefined`.                          |
+| `getInputValueById` | `(id: string) => string \| undefined` | Available                           | Returns the configured value for an input declared under `inputs` in `vite.config.ts`, or `undefined` if unknown or unset.                    |
+| `storage`           | `readonly storage?: TeeviStorage`     | Available (optional)                | Durable, per-extension isolated async key-value store persisted across restarts and cache clears. May be `undefined` if disabled by the host. |
+| `cache`             | `readonly cache?: TeeviCache`         | Available (optional)                | Volatile, in-memory per-extension async key-value cache with optional TTL and automatic memory eviction. May be `undefined`.                  |
+| `auth`              | `readonly auth?: TeeviAuth`           | SDK contract (host support pending) | Host-managed session API (`getSession`, `refreshSession`, `invalidateSession`). Omitted when unsupported or inside `auth.*` lifecycle hooks.  |
 
 > [!NOTE]
-> The session methods (`getSession`, `setSession`, `clearSession`) are declared in `@teeviapp/core` for the `auth` capability, while current host runtimes expose `language`, `userAgent`, `getInputValueById`, `storage`, and `cache`.
+> `Teevi.auth` is declared in `@teeviapp/core` as optional (`readonly auth?: TeeviAuth`) for the `auth` capability, while current host runtimes expose `language`, `userAgent`, `getInputValueById`, `storage`, and `cache`. Always guard access (`Teevi.auth?.getSession()`).
 
 ## Persistent Storage (`Teevi.storage`) and Cache (`Teevi.cache`)
 
@@ -229,20 +225,25 @@ export default {
 
 The SDK (`@teeviapp/core` and `@teeviapp/vite`) defines the following host-managed authentication lifecycle:
 
-1. Declare `capabilities: ["auth"]` and a non-empty `credentials` array in `vite.config.ts`.
-2. The host collects credential values from the user UI and calls `login(credentials)`.
-3. `login` returns a `TeeviSession`; the host persists it securely.
-4. On subsequent API calls, extension methods retrieve the session via `await Teevi.getSession()`.
-5. Before `session.expiresAt`, the host may call `refreshSession(session)` if implemented.
-6. Extensions can explicitly update or remove the stored session via `await Teevi.setSession(nextSession)` or `await Teevi.clearSession()`.
+1. Declare `capabilities: ["auth"]` and an `auth` configuration (`required` + non-empty `methods`) in `vite.config.ts`.
+2. The host drives the sign-in UI (`credentials` form or `oauth` browser session via `ASWebAuthenticationSession` + PKCE) and calls `auth.signInWithCredentials(credentials)` or `auth.signInWithOAuth(callback)`.
+3. When the handler returns `{ status: "authenticated", session }`, the host persists `session.secrets` securely in Keychain and caches `session.account` / `session.expiresAt` for UI display and proactive refresh.
+4. On subsequent media calls, extension methods retrieve the session via `await Teevi.auth?.getSession<MySecrets>()`. If `expiresAt` is imminent (for example, within ~60 seconds), the host transparently runs a single-flight `auth.refreshSession(session)` before returning.
+5. On an unexpected HTTP `401`, the extension calls `await Teevi.auth?.refreshSession<MySecrets>()` to request a host-coordinated single-flight refresh and retry the request in place, or `await Teevi.auth?.invalidateSession(reason)` when a non-refreshable token is revoked.
+6. During sign-out, the host invokes `auth.signOut(session)` (best-effort) and always clears the local session.
 
 > [!WARNING]
-> `Teevi.getSession()`, `Teevi.setSession()`, and `Teevi.clearSession()` are defined in the SDK contract but are not yet available in all host runtimes.
+> `Teevi.auth` (`getSession`, `refreshSession`, `invalidateSession`) is defined in the SDK contract as optional (`readonly auth?: TeeviAuth`) because host support is still pending. Inside `auth.*` lifecycle hooks (such as `auth.refreshSession`), `Teevi.auth` is intentionally omitted to prevent re-entrancy.
 
 Helper pattern for extensions targeting an auth-enabled host (keep helpers non-exported so `src/index.ts` has only `export default`):
 
 ```typescript
 import type { TeeviSession } from "@teeviapp/core"
+
+type MySecrets = {
+  accessToken: string
+  refreshToken: string
+}
 
 type SandboxResponse = {
   url: string
@@ -263,25 +264,30 @@ async function authenticatedFetch(
   url: string,
   init?: { method?: string; body?: string; headers?: Record<string, string> }
 ): Promise<SandboxResponse> {
-  const session: TeeviSession | null = await Teevi.getSession()
+  let session: TeeviSession<MySecrets> | null =
+    (await Teevi.auth?.getSession<MySecrets>()) ?? null
   if (!session) {
     throw new Error("Authentication required. Please sign in.")
   }
 
-  const headers: Record<string, string> = {
-    ...init?.headers,
-    Authorization: `Bearer ${session.token}`,
-  }
+  const performRequest = async (accessToken: string) =>
+    (await fetch(url, {
+      method: init?.method,
+      body: init?.body,
+      headers: {
+        ...init?.headers,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    })) as unknown as SandboxResponse
 
-  const response = (await fetch(url, {
-    method: init?.method,
-    body: init?.body,
-    headers,
-  })) as unknown as SandboxResponse
+  let response = await performRequest(session.secrets.accessToken)
 
   if (response.status === 401) {
-    await Teevi.clearSession()
-    throw new Error("Session expired. Please sign in again.")
+    session = (await Teevi.auth?.refreshSession<MySecrets>()) ?? null
+    if (!session) {
+      throw new Error("Session expired. Please sign in again.")
+    }
+    response = await performRequest(session.secrets.accessToken)
   }
 
   return response
@@ -372,4 +378,4 @@ The sandbox exposes a subset of `URL` and `URLSearchParams`:
 - **Do not pass `null`, `undefined`, or non-finite numbers (`NaN`, `Infinity`) to `Teevi.storage.set` or `Teevi.cache.set`.** Use `remove(key)` to delete an entry.
 - **Do not throw non-`Error` values (such as `throw "failed"`).** Prefer `new Error("failed")` so error names and stack traces are preserved.
 - **Do not use `setTimeout`, `setInterval`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `crypto`, `Request`, `Response`, or `Headers` constructors.** They are not provided in the sandbox.
-- **Do not call `Teevi.getSession()`, `Teevi.setSession()`, or `Teevi.clearSession()` assuming they are available in all host runtimes.** They are part of the SDK contract, with host support still pending.
+- **Do not call `Teevi.auth` without guarding optionality or from inside `auth.*` lifecycle hooks.** `Teevi.auth` is optional (`undefined` when unsupported or inside `auth.refreshSession` / `auth.signOut` to prevent re-entrancy).

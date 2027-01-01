@@ -87,6 +87,48 @@ export interface TeeviCache {
 }
 
 /**
+ * Host-managed session runtime exposed as `Teevi.auth`.
+ *
+ * The host is the single source of truth for session persistence and guarantees
+ * single-flight execution for session refreshes across concurrent calls.
+ */
+export interface TeeviAuth {
+  /**
+   * Retrieves the current user session, or `null` if not signed in.
+   *
+   * If `session.expiresAt` is imminent or elapsed and the extension implements
+   * `auth.refreshSession`, the host transparently performs a single-flight refresh
+   * before returning.
+   */
+  getSession<
+    TSecrets extends Record<string, string> = Record<string, string>,
+  >(): Promise<TeeviSession<TSecrets> | null>
+
+  /**
+   * Requests a host-coordinated, single-flight session refresh (for example, after receiving
+   * an HTTP 401 response).
+   *
+   * - Resolves to the refreshed `TeeviSession` when refresh succeeds (or when another
+   *   concurrent call already refreshed the session).
+   * - Resolves to `null` when re-authentication is required (`status: "expired"`) or when
+   *   `auth.refreshSession` is not implemented.
+   * - Rejects only on transient failures (such as network errors or timeouts), preserving
+   *   the existing session.
+   */
+  refreshSession<
+    TSecrets extends Record<string, string> = Record<string, string>,
+  >(): Promise<TeeviSession<TSecrets> | null>
+
+  /**
+   * Signals that the current session has been rejected irreversibly and cannot be refreshed.
+   * Clears the stored session and marks the extension as requiring sign-in.
+   *
+   * @param reason Optional user-facing message explaining why sign-in is required.
+   */
+  invalidateSession(reason?: string): Promise<void>
+}
+
+/**
  * Represents the runtime interface for the injected global Teevi object.
  */
 export interface TeeviRuntime {
@@ -122,21 +164,11 @@ export interface TeeviRuntime {
   readonly cache?: TeeviCache
 
   /**
-   * Retrieves the current user session associated with this extension.
-   * @returns A promise resolving to the user session, or null if not logged in.
+   * Host-managed authentication session runtime.
+   * May be `undefined` when not provided by the host runtime, when the `auth` capability
+   * is not enabled, or inside `auth.*` lifecycle hooks (to prevent re-entrancy).
    */
-  getSession(): Promise<TeeviSession | null>
-
-  /**
-   * Securely saves/updates the user session. Delegates persistence to the host application.
-   * @param session The session object to persist.
-   */
-  setSession(session: TeeviSession): Promise<void>
-
-  /**
-   * Clears the current user session (e.g., during explicit logout or session expiry).
-   */
-  clearSession(): Promise<void>
+  readonly auth?: TeeviAuth
 }
 
 /**

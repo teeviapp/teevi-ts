@@ -13,7 +13,8 @@ const vitePkg = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf-8")
 )
 
-test("throws synchronously when auth capability lacks credentials", () => {
+test("validates auth capability and auth configuration synchronously", () => {
+  // Missing auth config when auth capability is enabled
   assert.throws(
     () =>
       teeviPlugin({
@@ -23,14 +24,157 @@ test("throws synchronously when auth capability lacks credentials", () => {
     /Validation error: The 'auth' capability is enabled/
   )
 
+  // Auth config provided without auth capability
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["metadata"],
+        auth: {
+          required: true,
+          methods: [
+            {
+              type: "oauth",
+              authorizeURL: "https://example.com/oauth/authorize",
+              clientId: "client-123",
+            },
+          ],
+        },
+      }),
+    /Validation error: 'auth' configuration is provided/
+  )
+
+  // Empty methods array
   assert.throws(
     () =>
       teeviPlugin({
         name: "Auth Extension",
         capabilities: ["auth"],
-        credentials: [],
+        auth: {
+          required: true,
+          methods: [],
+        },
       }),
-    /Validation error: The 'auth' capability is enabled/
+    /Validation error: 'auth\.methods' must be a non-empty array/
+  )
+
+  // Credentials method with empty fields
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: true,
+          methods: [{ type: "credentials", fields: [] }],
+        },
+      }),
+    /must define a non-empty 'fields' array/
+  )
+
+  // Duplicate field IDs in credentials method
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: true,
+          methods: [
+            {
+              type: "credentials",
+              fields: [
+                { id: "token", name: "Token", required: true },
+                { id: "token", name: "Duplicate", required: true },
+              ],
+            },
+          ],
+        },
+      }),
+    /Duplicate field id 'token'/
+  )
+
+  // Invalid helpURL in credentials method
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: true,
+          methods: [
+            {
+              type: "credentials",
+              fields: [{ id: "token", name: "API Token", required: true }],
+              helpURL: "javascript:alert(1)",
+            },
+          ],
+        },
+      }),
+    /invalid 'helpURL'/
+  )
+
+  // Invalid authorizeURL in oauth method
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: true,
+          methods: [
+            {
+              type: "oauth",
+              authorizeURL: "not-a-url",
+              clientId: "client-123",
+            },
+          ],
+        },
+      }),
+    /invalid 'authorizeURL'/
+  )
+
+  // Missing clientId in oauth method
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: true,
+          methods: [
+            {
+              type: "oauth",
+              authorizeURL: "https://example.com/oauth/authorize",
+              clientId: "   ",
+            },
+          ],
+        },
+      }),
+    /must define a non-empty 'clientId'/
+  )
+
+  // Duplicate method identifiers
+  assert.throws(
+    () =>
+      teeviPlugin({
+        name: "Auth Extension",
+        capabilities: ["auth"],
+        auth: {
+          required: false,
+          methods: [
+            {
+              type: "credentials",
+              fields: [{ id: "user", name: "User", required: true }],
+            },
+            {
+              type: "credentials",
+              fields: [{ id: "token", name: "Token", required: true }],
+            },
+          ],
+        },
+      }),
+    /Duplicate auth method identifier 'credentials'/
   )
 })
 
@@ -112,13 +256,99 @@ test("builds main.js, writes manifest.json with matching SHA-256, and copies ico
     assert.deepEqual(manifest.capabilities, ["metadata", "video"])
     assert.equal(manifest.iconResourceName, "icon.png")
     assert.deepEqual(manifest.inputs, [])
-    assert.deepEqual(manifest.credentials, [])
+    assert.equal(manifest.auth, undefined)
+    assert.equal("credentials" in manifest, false)
     assert.equal(manifest.note, "Hello")
     assert.equal(manifest.sdkVersion, vitePkg.version)
     assert.equal(manifest.hash, expectedHash)
 
     const copiedIcon = fs.readFileSync(iconOutPath)
     assert.deepEqual(copiedIcon, fakeIcon)
+  } finally {
+    process.chdir(originalCwd)
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
+})
+
+test("writes auth configuration into manifest.json when auth capability is enabled", async () => {
+  const tempDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "teevi-vite-auth-test-")
+  )
+  const originalCwd = process.cwd()
+
+  try {
+    fs.mkdirSync(path.join(tempDir, "src"), { recursive: true })
+
+    fs.writeFileSync(
+      path.join(tempDir, "package.json"),
+      JSON.stringify(
+        {
+          name: "@example/auth-extension",
+          version: "1.0.0",
+          type: "module",
+        },
+        null,
+        2
+      )
+    )
+
+    fs.writeFileSync(
+      path.join(tempDir, "src/index.ts"),
+      `export default {
+  auth: {
+    signInWithOAuth: async () => ({ status: "rejected", message: "Not implemented" }),
+    signInWithCredentials: async () => ({ status: "rejected", message: "Not implemented" }),
+  },
+}\n`
+    )
+
+    process.chdir(tempDir)
+
+    const authConfig = {
+      required: true,
+      methods: [
+        {
+          type: "oauth",
+          label: "Sign in with Trakt",
+          authorizeURL: "https://trakt.tv/oauth/authorize",
+          clientId: "trakt-client-id",
+          pkce: false,
+        },
+        {
+          type: "credentials",
+          id: "api-token",
+          label: "Sign in with API Token",
+          fields: [
+            {
+              id: "token",
+              name: "API Token",
+              type: "password",
+              required: true,
+              secret: true,
+            },
+          ],
+          helpURL: "https://example.com/settings/tokens",
+        },
+      ],
+    }
+
+    await build({
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        teeviPlugin({
+          name: "Auth Extension",
+          capabilities: ["auth"],
+          auth: authConfig,
+        }),
+      ],
+    })
+
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(tempDir, "dist/manifest.json"), "utf-8")
+    )
+    assert.deepEqual(manifest.capabilities, ["auth"])
+    assert.deepEqual(manifest.auth, authConfig)
   } finally {
     process.chdir(originalCwd)
     fs.rmSync(tempDir, { recursive: true, force: true })

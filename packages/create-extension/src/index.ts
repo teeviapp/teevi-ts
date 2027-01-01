@@ -8,6 +8,7 @@ import { green, red, reset } from "kolorist"
 import data from "./stubs.json" with { type: "json" }
 
 type MethodStub = {
+  namespace?: string
   name: string
   args: string[]
   returnType: string
@@ -212,10 +213,10 @@ async function init() {
     "<%= capabilities %>",
     capabilities.map((c: string) => `"${c}"`).join(", ")
   )
-  const credentialsString = capabilities.includes("auth")
-    ? `\n      credentials: [\n        { id: "username", name: "Username", required: true },\n        { id: "password", name: "Password", required: true, secret: true },\n      ],`
+  const authString = capabilities.includes("auth")
+    ? `\n      auth: {\n        required: true,\n        methods: [\n          {\n            type: "credentials",\n            fields: [\n              { id: "username", name: "Username", type: "username", required: true },\n              { id: "password", name: "Password", type: "password", required: true, secret: true },\n            ],\n          },\n        ],\n      },`
     : ""
-  viteConfig = viteConfig.replace("<%= credentials %>", credentialsString)
+  viteConfig = viteConfig.replace("<%= auth %>", authString)
   write("vite.config.ts", viteConfig)
 
   let readme = fs.readFileSync(path.join(templateDir, "README.md"), "utf-8")
@@ -244,29 +245,50 @@ async function init() {
   for (const type of selectedTypes) {
     const stubsForType = typedData.stubs[type] || []
     for (const method of stubsForType) {
-      if (!seenMethods.has(method.name)) {
-        seenMethods.add(method.name)
+      const key = method.namespace
+        ? `${method.namespace}.${method.name}`
+        : method.name
+      if (!seenMethods.has(key)) {
+        seenMethods.add(key)
         allMethods.push(method)
       }
     }
   }
 
-  const methods = allMethods.map((m) => {
+  const formatMethod = (m: MethodStub, indent: string) => {
     const isThrow = m.defaultValue?.includes("throw")
     const body = m.defaultValue
       ? isThrow
         ? m.defaultValue
         : `return ${m.defaultValue}`
       : ""
-    return `${m.name}: async (${m.args.join(", ")}) => {\n    ${body}\n  },`
-  })
+    return `${indent}${m.name}: async (${m.args.join(", ")}) => {\n${indent}  ${body}\n${indent}},`
+  }
+
+  const topLevelMembers: string[] = []
+  const namespacedGroups = new Map<string, MethodStub[]>()
+
+  for (const method of allMethods) {
+    if (method.namespace) {
+      const group = namespacedGroups.get(method.namespace) ?? []
+      group.push(method)
+      namespacedGroups.set(method.namespace, group)
+    } else {
+      topLevelMembers.push(formatMethod(method, "  "))
+    }
+  }
+
+  for (const [namespace, group] of namespacedGroups) {
+    const nested = group.map((m) => formatMethod(m, "    ")).join("\n\n")
+    topLevelMembers.push(`  ${namespace}: {\n${nested}\n  },`)
+  }
 
   let indexTs = fs.readFileSync(path.join(templateDir, "src/index.ts"), "utf-8")
   indexTs = indexTs.replace(/<%= extensionType %>/g, extensionType)
   indexTs = indexTs.replace(/<%= extensionImports %>/g, extensionImports)
   indexTs = indexTs.replace(
-    "// TODO: Implement your extension logic here",
-    methods.join("\n\n  ")
+    "  // TODO: Implement your extension logic here",
+    topLevelMembers.join("\n\n")
   )
   write("src/index.ts", indexTs)
 
