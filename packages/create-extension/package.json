@@ -1,6 +1,6 @@
 {
   "name": "@teeviapp/create-extension",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Scaffold a new Teevi extension",
   "type": "module",
   "bin": {
