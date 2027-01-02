@@ -82,7 +82,6 @@ After scaffolding completes:
 ```bash
 cd my-extension
 npm install
-npm run typecheck
 npm run build
 ```
 
@@ -105,7 +104,8 @@ Create the following four files to set up a Teevi extension without the CLI.
   },
   "scripts": {
     "dev": "vite build --watch",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

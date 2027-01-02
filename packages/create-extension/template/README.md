@@ -8,14 +8,17 @@
 # Install dependencies
 <%= installCommand %>
 
-# Type-check the extension
-<%= runCommand %> typecheck
-
 # Watch and rebuild on changes
 <%= runCommand %> dev
 
-# Build for production
+# Type-check only
+<%= runCommand %> typecheck
+
+# Type-check and build for production
 <%= runCommand %> build
+
+# Serve dist/ locally over HTTP (add -- --host for LAN/device testing)
+<%= runCommand %> preview
 ```
 
 Place an optional `icon.png` inside `public/` to include it in the build.

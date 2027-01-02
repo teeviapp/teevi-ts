@@ -588,7 +588,6 @@ function formatSummaryNote(
     )
   }
   commands.push(install)
-  commands.push(`${run} typecheck`)
   commands.push(`${run} build`)
 
   return [

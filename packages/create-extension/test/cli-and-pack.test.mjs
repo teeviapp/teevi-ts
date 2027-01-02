@@ -173,9 +173,9 @@ test("non-interactive default scaffolding builds and typechecks cleanly", () => 
     assert.equal(pkg.name, "my-ext")
     assert.equal(pkg.private, true)
     assert.equal(pkg.scripts.dev, "vite build --watch")
-    assert.equal(pkg.scripts.build, "vite build")
+    assert.equal(pkg.scripts.build, "tsc --noEmit && vite build")
+    assert.equal(pkg.scripts.preview, "vite preview")
     assert.equal(pkg.scripts.typecheck, "tsc --noEmit")
-    assert.equal(pkg.scripts.preview, undefined)
     assert.equal(pkg.dependencies["@teeviapp/core"], `^${corePkg.version}`)
     assert.equal(pkg.devDependencies["@teeviapp/vite"], `^${vitePkg.version}`)
 
