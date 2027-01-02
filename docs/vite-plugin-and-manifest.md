@@ -172,7 +172,7 @@ During `writeBundle`, the plugin computes the SHA-256 hex digest of `dist/main.j
 | `inputs`           | `TeeviExtensionInput[]`      | `config.inputs` (fallback: `[]`)                                             |
 | `auth`             | `TeeviAuthConfig` (optional) | `config.auth` (omitted from JSON if `undefined`)                             |
 | `note`             | `string` (optional)          | `config.note` (omitted from JSON if `undefined`)                             |
-| `sdkVersion`       | `string`                     | Version of `@teeviapp/vite` (currently `"0.11.0"`)                           |
+| `sdkVersion`       | `string`                     | Installed version of `@teeviapp/vite`                                        |
 
 ## Complete Configuration and Output Example
 
@@ -190,10 +190,10 @@ During `writeBundle`, the plugin computes the SHA-256 hex digest of `dist/main.j
     "build": "vite build"
   },
   "dependencies": {
-    "@teeviapp/core": "^0.11.0"
+    "@teeviapp/core": "^0.12.0"
   },
   "devDependencies": {
-    "@teeviapp/vite": "^0.11.0",
+    "@teeviapp/vite": "^0.12.0",
     "typescript": "^5.6.2",
     "vite": "^6.0.0"
   }
@@ -289,7 +289,7 @@ Generated `dist/manifest.json` after running `npm run build`:
     ]
   },
   "note": "Requires an active account.",
-  "sdkVersion": "0.11.0"
+  "sdkVersion": "0.12.0"
 }
 ```
 

@@ -238,52 +238,34 @@ The SDK (`@teeviapp/core` and `@teeviapp/vite`) defines the following host-manag
 Helper pattern for extensions targeting an auth-enabled host (keep helpers non-exported so `src/index.ts` has only `export default`):
 
 ```typescript
-import type { TeeviSession } from "@teeviapp/core"
-
 type MySecrets = {
   accessToken: string
   refreshToken: string
 }
 
-type SandboxResponse = {
-  url: string
-  ok: boolean
-  status: number
-  statusText: string
-  headers: {
-    get: (name: string) => string | null
-    has: (name: string) => boolean
-    keys: () => string[]
-    values: () => string[]
-  }
-  json: () => Promise<unknown>
-  text: () => Promise<string>
-}
-
 async function authenticatedFetch(
   url: string,
   init?: { method?: string; body?: string; headers?: Record<string, string> }
-): Promise<SandboxResponse> {
-  let session: TeeviSession<MySecrets> | null =
-    (await Teevi.auth?.getSession<MySecrets>()) ?? null
+) {
+  let session = await Teevi.auth?.getSession<MySecrets>()
   if (!session) {
     throw new Error("Authentication required. Please sign in.")
   }
 
-  const performRequest = async (accessToken: string) =>
-    (await fetch(url, {
+  const performRequest = (accessToken: string) =>
+    fetch(url, {
       method: init?.method,
       body: init?.body,
       headers: {
         ...init?.headers,
         Authorization: `Bearer ${accessToken}`,
       },
-    })) as unknown as SandboxResponse
+    })
 
   let response = await performRequest(session.secrets.accessToken)
 
   if (response.status === 401) {
-    session = (await Teevi.auth?.refreshSession<MySecrets>()) ?? null
+    session = await Teevi.auth?.refreshSession<MySecrets>()
     if (!session) {
       throw new Error("Session expired. Please sign in again.")
     }
@@ -339,35 +321,11 @@ The resolved response object exposes these seven properties:
 
 Not exposed on the response object: `blob()`, `arrayBuffer()`, `bytes()`, `clone()`, `body`, `redirected`, and `bodyUsed`. On `response.headers`, `entries()`, `forEach()`, `for...of` iteration, and mutating methods are not exposed.
 
-### URL and URLSearchParams Subset
+### URL, URLSearchParams, and console Deltas vs. Web Standards
 
-The sandbox exposes a subset of `URL` and `URLSearchParams`:
-
-- **`new URL(url, base?)`**: `base` may be a `string` or another `URL` instance. Missing or invalid URLs throw `TypeError` (as does assigning an invalid URL to `url.href`).
-- **Writable `URL` properties**: `href`, `protocol`, `host`, `hostname`, `port`, `pathname`, `search`, `hash`, `username`, `password`.
-- **Read-only `URL` properties**: `origin`, `searchParams`.
-- **`URL` method**: `toString()` (returns `href`).
-- **Unsupported on `URL`**: `URL.canParse()` and `URL.parse()`.
-- **`new URLSearchParams(init?)`**: Can be constructed directly with no arguments, a query `string` (with optional leading `?`; decodes `+` as space and preserves valueless parameters such as `?flag` as `""`), a plain object (preserving key insertion order), an array of `[key, value]` pairs, or another `URLSearchParams` instance (cloned independently). Also accessible via `url.searchParams`.
-- **Supported `URLSearchParams` properties and methods**:
-  - `size: number`
-  - `get(name): string | null`
-  - `getAll(name): string[]`
-  - `set(name, value)` — updates the first matching entry in place and removes any subsequent duplicates.
-  - `append(name, value)`
-  - `delete(name)`
-  - `has(name): boolean`
-  - `keys(): string[]`
-  - `values(): string[]`
-  - `sort()`
-  - `toString()` — percent-encodes reserved characters and spaces as `%20` (not `+`).
-- **Unsupported on `URLSearchParams`**: `entries()`, `forEach()`, and `for...of` iteration.
-
-### console Subset
-
-- **Supported methods**: `console.debug`, `console.log`, `console.info`, `console.warn`, and `console.error`.
-- **Formatting**: Supports primitives, functions, `Date` (ISO 8601), `Error` and its subclasses (e.g., `TypeError`, `RangeError`, `SyntaxError` formatted as `name: message\nstack`), objects/arrays with circular reference protection, and objects without a prototype (`Object.create(null)`).
-- **Unsupported methods**: `console.table`, `console.dir`, `console.time`, `console.timeEnd`, `console.group`, `console.groupEnd`, `console.trace`, `console.assert`, `console.count`, and `console.clear`.
+- **`URL`**: Standard constructor (`new URL(url, base?)`), writable components (`href`, `protocol`, `host`, `hostname`, `port`, `pathname`, `search`, `hash`, `username`, `password`), read-only `origin`/`searchParams`, and `toString()`. **Unsupported:** `URL.canParse()`, `URL.parse()`.
+- **`URLSearchParams`**: Supports string/object/pair-array/clone construction, `size`, `get`, `getAll`, `set`, `append`, `delete`, `has`, `keys`, `values`, `sort`, and `toString()` (encodes spaces as `%20`, not `+`). **Unsupported:** `entries()`, `forEach()`, and `for...of` iteration.
+- **`console`**: Supports only `debug`, `log`, `info`, `warn`, and `error`. **Unsupported:** `table`, `dir`, `time`, `timeEnd`, `group`, `groupEnd`, `trace`, `assert`, `count`, `clear`.
 
 ## What NOT to Do
 

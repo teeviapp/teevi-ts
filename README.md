@@ -4,15 +4,15 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green?style=flat-square)](https://www.apache.org/licenses/LICENSE-2.0)
 
-`teevi-ts` provides TypeScript type definitions, a Vite 6 build plugin, and an interactive project scaffolder for building, bundling, and distributing extensions for the Teevi platform.
+`teevi-ts` provides TypeScript type definitions, a Vite 6 build plugin, and a CLI scaffolder for building, bundling, and distributing extensions for the Teevi platform.
 
 ## Packages
 
-| Package                      | Version  | Purpose                                                                                                                    |
-| :--------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------- |
-| `@teeviapp/core`             | `0.11.0` | Type-only exports (`export type *`) for extension contracts, data models, and the global `Teevi` runtime declaration.      |
-| `@teeviapp/vite`             | `0.11.0` | Vite 6 plugin (`apply: "build"`) that bundles an extension as an IIFE (`dist/main.js`) and generates `dist/manifest.json`. |
-| `@teeviapp/create-extension` | `0.11.0` | Interactive CLI scaffolder that generates a ready-to-build TypeScript + Vite extension project.                            |
+| Package                      | Purpose                                                                                                                               |
+| :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
+| `@teeviapp/core`             | Type-only exports (`export type *`) for extension contracts, data models, the global `Teevi` runtime, and bundled offline `docs/`.    |
+| `@teeviapp/vite`             | Vite 6 plugin (`apply: "build"`) that bundles an extension as an IIFE (`dist/main.js`) and generates `dist/manifest.json`.            |
+| `@teeviapp/create-extension` | Interactive and scriptable CLI scaffolder (`npm create @teeviapp/extension`) for ready-to-build TypeScript + Vite extension projects. |
 
 ## Installation
 
@@ -20,16 +20,16 @@
 
 ```bash
 # npm
-npx @teeviapp/create-extension
+npm create @teeviapp/extension my-extension
 
 # pnpm
-pnpm dlx @teeviapp/create-extension
+pnpm create @teeviapp/extension my-extension
 
 # yarn
-yarn dlx @teeviapp/create-extension
+yarn create @teeviapp/extension my-extension
 
 # bun
-bunx @teeviapp/create-extension
+bun create @teeviapp/extension my-extension
 ```
 
 ### Manual Installation
@@ -38,16 +38,16 @@ bunx @teeviapp/create-extension
 
 ```bash
 # npm
-npm install @teeviapp/core && npm install -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
+npm install @teeviapp/core && npm install -D @teeviapp/vite vite@^6.0.0 typescript
 
 # pnpm
-pnpm add @teeviapp/core && pnpm add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
+pnpm add @teeviapp/core && pnpm add -D @teeviapp/vite vite@^6.0.0 typescript
 
 # yarn
-yarn add @teeviapp/core && yarn add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
+yarn add @teeviapp/core && yarn add -D @teeviapp/vite vite@^6.0.0 typescript
 
 # bun
-bun add @teeviapp/core && bun add -D @teeviapp/vite vite@^6.0.0 typescript@^5.6.2
+bun add @teeviapp/core && bun add -D @teeviapp/vite vite@^6.0.0 typescript
 ```
 
 ## Quick Start
@@ -68,7 +68,7 @@ export default defineConfig({
 })
 ```
 
-Create `src/index.ts` implementing all methods required by `TeeviVideoExtension` (which extends `TeeviMetadataExtension`):
+Create `src/index.ts` implementing `TeeviVideoExtension` (which extends `TeeviMetadataExtension`):
 
 ```typescript
 import type {
@@ -79,54 +79,37 @@ import type {
   TeeviVideoExtension,
 } from "@teeviapp/core"
 
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(`Request failed (${response.status}): ${url}`)
+  }
+  return (await response.json()) as T
+}
+
 export default {
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    const response = await fetch(
+  fetchShowsByQuery: (query) =>
+    fetchJson<TeeviShowEntry[]>(
       `https://api.example.com/search?q=${encodeURIComponent(query)}`
-    )
-    if (!response.ok) {
-      throw new Error(`Search failed with HTTP ${response.status}`)
-    }
-    const items = (await response.json()) as TeeviShowEntry[]
-    return items
-  },
+    ),
 
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    const response = await fetch(
+  fetchShow: (showId) =>
+    fetchJson<TeeviShow>(
       `https://api.example.com/shows/${encodeURIComponent(showId)}`
-    )
-    if (!response.ok) {
-      throw new Error(`Show ${showId} not found (HTTP ${response.status})`)
-    }
-    const show = (await response.json()) as TeeviShow
-    return show
-  },
+    ),
 
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    const response = await fetch(
+  fetchEpisodes: (showId, season) =>
+    fetchJson<TeeviShowEpisode[]>(
       `https://api.example.com/shows/${encodeURIComponent(showId)}/seasons/${season}`
-    )
-    if (!response.ok) {
-      throw new Error(
-        `Episodes fetch failed for ${showId} S${season} (HTTP ${response.status})`
-      )
-    }
-    const episodes = (await response.json()) as TeeviShowEpisode[]
-    return episodes
-  },
+    ),
 
-  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
-    return [
-      {
-        url: `https://cdn.example.com/streams/${encodeURIComponent(mediaId)}.m3u8`,
-        language: "en",
-        server: "Primary",
-      },
-    ]
-  },
+  fetchVideoAssets: async (mediaId): Promise<TeeviVideoAsset[]> => [
+    {
+      url: `https://cdn.example.com/streams/${encodeURIComponent(mediaId)}.m3u8`,
+      language: "en",
+      server: "Primary",
+    },
+  ],
 } satisfies TeeviVideoExtension
 ```
 
@@ -136,7 +119,7 @@ Build the extension:
 npm run build
 ```
 
-Expected output directory structure:
+Expected output:
 
 ```text
 dist/
@@ -145,33 +128,18 @@ dist/
 └── icon.png         # Copied only if public/icon.png exists
 ```
 
-Example generated `dist/manifest.json`:
-
-```json
-{
-  "id": "example-video-extension",
-  "name": "Example Video Extension",
-  "version": "1.0.0",
-  "description": "An example Teevi extension",
-  "author": "Example Author",
-  "hash": "<64-char-sha256-hex-of-main.js>",
-  "capabilities": ["metadata", "video"],
-  "iconResourceName": "icon.png",
-  "inputs": [],
-  "sdkVersion": "0.11.0"
-}
-```
-
 ## Documentation
 
-| Document                                                                 | Description                                                                                                           |
-| :----------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
-| [Getting Started](./docs/getting-started.md)                             | Prerequisites, CLI scaffolding prompts, manual setup, capability composition, and distribution.                       |
-| [Extensions API Reference](./docs/extensions-api.md)                     | Complete signatures, parameters, return types, edge cases, and grouping rules for all five extension interfaces.      |
-| [Types Reference](./docs/types-reference.md)                             | Exact TypeScript definitions, field constraints, units, and examples for all data model types in `@teeviapp/core`.    |
-| [Runtime Environment](./docs/runtime-environment.md)                     | Global `Teevi` runtime object, user inputs, authentication session flows, and sandbox Web API availability.           |
-| [Vite Plugin and Manifest Reference](./docs/vite-plugin-and-manifest.md) | Configuration options, validation errors, build overrides, and generated `manifest.json` schema for `@teeviapp/vite`. |
-| [AI Agent and Code Generation Guidelines](./docs/ai-agent-guidelines.md) | Mandatory invariants, capability-to-interface mapping, anti-patterns, and canonical strict TypeScript templates.      |
+All documentation below is also bundled offline inside `@teeviapp/core` under `node_modules/@teeviapp/core/docs/`:
+
+| Document                                                                 | Description                                                                                                   |
+| :----------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
+| [Getting Started](./docs/getting-started.md)                             | Prerequisites, CLI scaffolding prompts & flags, manual setup, capability composition, and distribution.       |
+| [Extensions API Reference](./docs/extensions-api.md)                     | Signatures, edge cases, grouping rules, and examples for all five extension interfaces.                       |
+| [Types Reference](./docs/types-reference.md)                             | Data model definitions, field constraints, units, and date formats in `@teeviapp/core`.                       |
+| [Runtime Environment](./docs/runtime-environment.md)                     | Global `Teevi` runtime object, storage/cache, user inputs, auth sessions, and sandbox Web API constraints.    |
+| [Vite Plugin and Manifest Reference](./docs/vite-plugin-and-manifest.md) | Plugin options, validation rules, build overrides, and generated `manifest.json` schema for `@teeviapp/vite`. |
+| [AI Agent and Code Generation Guidelines](./docs/ai-agent-guidelines.md) | Compact, deterministic invariants, capability mapping, and anti-patterns for LLMs and coding agents.          |
 
 ## Examples and Support
 

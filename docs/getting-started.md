@@ -1,11 +1,11 @@
 # Getting Started
 
-This guide covers prerequisites, project scaffolding, manual setup, composing multiple capabilities, building, and distributing a Teevi extension.
+This guide covers prerequisites, project scaffolding, manual setup, composing capabilities, building, and distributing a Teevi extension.
 
 ## Prerequisites
 
-- **Node.js**: `22` or newer (matches CI configuration).
-- **TypeScript**: `5.0+` (scaffolded template installs `^5.6.2`).
+- **Node.js**: `22` or newer.
+- **TypeScript**: `5.0+`.
 - **Vite**: `^6.0.0` (required peer dependency of `@teeviapp/vite`).
 
 ## Scaffolding a New Extension
@@ -29,8 +29,6 @@ bun create @teeviapp/extension my-extension
 You can also invoke it directly via `npx @teeviapp/create-extension [target-dir]`. The package exposes the binary names `create-teevi-extension` and `create-extension`.
 
 ### Interactive Prompts
-
-The CLI guides you through the following prompts:
 
 | Prompt                 | Default                      | Validation / Behavior                                                                                                                                             |
 | :--------------------- | :--------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -59,7 +57,8 @@ npx @teeviapp/create-extension my-extension \
   --capabilities metadata,video,auth \
   --auth-methods credentials,oauth \
   --auth-required \
-  --auth-lifecycle
+  --auth-lifecycle \
+  --inputs
 ```
 
 Run `npx @teeviapp/create-extension --help` to list all options.
@@ -83,6 +82,7 @@ After scaffolding completes:
 ```bash
 cd my-extension
 npm install
+npm run typecheck
 npm run build
 ```
 
@@ -96,17 +96,20 @@ Create the following four files to set up a Teevi extension without the CLI.
 {
   "name": "my-teevi-extension",
   "version": "1.0.0",
+  "private": true,
   "description": "Custom Teevi extension",
   "author": "Your Name",
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "dev": "vite build --watch",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@teeviapp/core": "^0.11.0"
+    "@teeviapp/core": "latest"
   },
   "devDependencies": {
-    "@teeviapp/vite": "^0.11.0",
+    "@teeviapp/vite": "latest",
     "typescript": "^5.6.2",
     "vite": "^6.0.0"
   }
@@ -122,7 +125,9 @@ Create the following four files to set up a Teevi extension without the CLI.
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "esModuleInterop": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
@@ -146,209 +151,25 @@ export default defineConfig({
 })
 ```
 
-`src/index.ts`:
-
-```typescript
-import type {
-  TeeviShow,
-  TeeviShowEntry,
-  TeeviShowEpisode,
-  TeeviVideoAsset,
-  TeeviVideoExtension,
-} from "@teeviapp/core"
-
-export default {
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    const encoded = encodeURIComponent(query)
-    const response = await fetch(`https://api.example.com/search?q=${encoded}`)
-    if (!response.ok) {
-      throw new Error(`Search failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShowEntry[]
-  },
-
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    const encoded = encodeURIComponent(showId)
-    const response = await fetch(`https://api.example.com/shows/${encoded}`)
-    if (!response.ok) {
-      throw new Error(`Show ${showId} failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShow
-  },
-
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    const encoded = encodeURIComponent(showId)
-    const response = await fetch(
-      `https://api.example.com/shows/${encoded}/seasons/${season}`
-    )
-    if (!response.ok) {
-      throw new Error(`Episodes failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShowEpisode[]
-  },
-
-  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
-    const encoded = encodeURIComponent(mediaId)
-    const response = await fetch(`https://api.example.com/assets/${encoded}`)
-    if (!response.ok) {
-      throw new Error(`Assets failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviVideoAsset[]
-  },
-} satisfies TeeviVideoExtension
-```
+`src/index.ts`: implement the required capability interface(s) as the single default export using `satisfies` — see [Extensions API Reference](./extensions-api.md) for complete examples per capability.
 
 ## Combining Multiple Capabilities
 
-Combine extension interfaces using TypeScript intersections (`&`) and verify the default export with `satisfies`. Both `TeeviVideoExtension` and `TeeviFeedExtension` already extend `TeeviMetadataExtension`, so `TeeviMetadataExtension` does not need to be added separately to the type intersection.
-
-In `vite.config.ts`, declare every capability your extension implements (duplicates are automatically deduplicated via `Set` when generating `manifest.json`). When `"auth"` is included, `auth` must define `required` and a non-empty `methods` array:
-
-```typescript
-import { defineConfig } from "vite"
-import teevi from "@teeviapp/vite"
-
-export default defineConfig({
-  plugins: [
-    teevi({
-      name: "Full Extension",
-      capabilities: ["metadata", "video", "feed", "auth"],
-      auth: {
-        required: true,
-        methods: [
-          {
-            type: "credentials",
-            fields: [
-              {
-                id: "username",
-                name: "Username",
-                type: "username",
-                required: true,
-              },
-              {
-                id: "password",
-                name: "Password",
-                type: "password",
-                required: true,
-                secret: true,
-              },
-            ],
-          },
-        ],
-      },
-    }),
-  ],
-})
-```
-
-In `src/index.ts`, implement every required method from the intersected types:
+Combine extension interfaces using TypeScript intersections (`&`) and verify the default export with `satisfies`. Both `TeeviVideoExtension` and `TeeviFeedExtension` already extend `TeeviMetadataExtension`, so `TeeviMetadataExtension` does not need to be added separately to the intersection:
 
 ```typescript
 import type {
   TeeviAuthExtension,
-  TeeviFeedCollection,
   TeeviFeedExtension,
-  TeeviShow,
-  TeeviShowEntry,
-  TeeviShowEpisode,
-  TeeviVideoAsset,
   TeeviVideoExtension,
 } from "@teeviapp/core"
 
 export default {
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    const response = await fetch(
-      `https://api.example.com/search?q=${encodeURIComponent(query)}`
-    )
-    if (!response.ok) {
-      throw new Error(`Search failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShowEntry[]
-  },
-
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    const response = await fetch(
-      `https://api.example.com/shows/${encodeURIComponent(showId)}`
-    )
-    if (!response.ok) {
-      throw new Error(`Show ${showId} failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShow
-  },
-
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    const response = await fetch(
-      `https://api.example.com/shows/${encodeURIComponent(showId)}/seasons/${season}`
-    )
-    if (!response.ok) {
-      throw new Error(`Episodes failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShowEpisode[]
-  },
-
-  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
-    const response = await fetch(
-      `https://api.example.com/assets/${encodeURIComponent(mediaId)}`
-    )
-    if (!response.ok) {
-      throw new Error(`Assets failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviVideoAsset[]
-  },
-
-  fetchFeedCollections: async (): Promise<TeeviFeedCollection[]> => {
-    const response = await fetch("https://api.example.com/feed/collections")
-    if (!response.ok) {
-      throw new Error(`Collections failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviFeedCollection[]
-  },
-
-  fetchTrendingShows: async (): Promise<TeeviShow[]> => {
-    const response = await fetch("https://api.example.com/feed/trending")
-    if (!response.ok) {
-      throw new Error(`Trending failed: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviShow[]
-  },
-
-  auth: {
-    signInWithCredentials: async (credentials) => {
-      const response = await fetch("https://api.example.com/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: credentials.username,
-          password: credentials.password,
-        }),
-      })
-      if (response.status === 401 || response.status === 403) {
-        return { status: "rejected", message: "Invalid credentials" }
-      }
-      if (!response.ok) {
-        throw new Error(`Sign-in failed: HTTP ${response.status}`)
-      }
-      const data = (await response.json()) as {
-        accessToken: string
-        expiresIn: number
-      }
-      return {
-        status: "authenticated",
-        session: {
-          secrets: { accessToken: data.accessToken },
-          expiresAt: Date.now() + data.expiresIn * 1000,
-        },
-      }
-    },
-  },
+  // Implement metadata, video, feed, and auth methods...
 } satisfies TeeviVideoExtension & TeeviFeedExtension & TeeviAuthExtension
 ```
+
+In `vite.config.ts`, declare every capability your extension implements (duplicates are deduplicated in `manifest.json`). When `"auth"` is included, `auth` must define `required` and a non-empty `methods` array — see [Vite Plugin and Manifest Reference](./vite-plugin-and-manifest.md).
 
 ## Building and Distributing
 
@@ -375,9 +196,9 @@ This invokes `vite build`, which outputs:
 
 3. Use valid semantic versioning (`MAJOR.MINOR.PATCH`) in `package.json` `version`. The Teevi host parses `manifest.version` with SemVer to compare updates; invalid version strings disable comparison.
 
-## What NOT to Do
+## Key Constraints
 
-- **Do not run `vite` (dev server) expecting `dist/main.js` or `dist/manifest.json`.** `@teeviapp/vite` sets `apply: "build"`, so it runs only during `vite build`.
-- **Do not add named exports alongside `export default` in `src/index.ts`.** Rollup wraps mixed exports into `teevi.default.<method>` instead of `teevi.<method>`, breaking host calls.
-- **Do not omit `name` or `version` from `package.json`.** `@teeviapp/vite` reads `./package.json` to populate `manifest.id` and `manifest.version`.
-- **Do not place non-icon files in `public/` expecting them in `dist/`.** `@teeviapp/vite` sets `copyPublicDir: false` and copies only the single configured icon file.
+- **Use `vite build` (or `vite build --watch`), not `vite` dev server**: `@teeviapp/vite` sets `apply: "build"`.
+- **Single `export default` only in `src/index.ts`**: adding named exports breaks global `teevi.<method>` exposure.
+- **Keep `name` and `version` in `package.json`**: `@teeviapp/vite` reads them for `manifest.id` and `manifest.version`.
+- **Only the icon is copied from `public/`**: `copyPublicDir` is forced to `false`.

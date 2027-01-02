@@ -1,14 +1,14 @@
 # AI Agent and Code Generation Guidelines
 
-This document is a compact, deterministic specification for LLMs, coding agents, and RAG pipelines generating TypeScript code against `teevi-ts` (`@teeviapp/core` `0.11.0`, `@teeviapp/vite` `0.11.0`).
+Compact, deterministic specification for LLMs and coding agents generating TypeScript extensions against `@teeviapp/core` and `@teeviapp/vite`. Read `node_modules/@teeviapp/core/dist/index.d.ts` for exact type definitions and JSDoc.
 
 ## Mandatory Invariants
 
 1. **Type-only core package**: `@teeviapp/core` exports only TypeScript types (`export type *`). Always use `import type { ... } from "@teeviapp/core"`. Never generate value imports from `@teeviapp/core`.
 2. **Vite plugin exports**: `@teeviapp/vite` exports `export default function teeviPlugin(config: TeeviPluginConfig): Plugin` and named configuration types (`TeeviPluginConfig`, `TeeviAuthConfig`, `TeeviAuthMethod`, `TeeviAuthField`, `TeeviAuthFieldType`, `TeeviExtensionCapability`, `TeeviExtensionInput`).
 3. **Single default export in entry point**: Export the extension object via `export default { ... } satisfies <ExtensionType>`. Never add named exports to `src/index.ts` (Rollup changes IIFE exposure from `teevi.<method>` to `teevi.default.<method>`).
-4. **Global `Teevi` runtime object**: Access `Teevi.language`, `Teevi.userAgent`, `Teevi.getInputValueById(id)`, `Teevi.storage`, `Teevi.cache`, and `Teevi.auth` as globals inside method bodies — never at top-level module scope and never via `import { Teevi }`. Guard optional runtime namespaces (`Teevi.storage?.get(...)`, `Teevi.cache?.get(...)`, `Teevi.auth?.getSession()`). Do not call `Teevi.auth` inside `auth.*` lifecycle hooks (`refreshSession`, `signOut`).
-5. **Auth capability requires `auth` config**: If `vite.config.ts` includes `"auth"` in `capabilities`, `auth` (`required` + non-empty `methods`) MUST be provided; conversely, `auth` cannot be configured without `"auth"` in `capabilities`. Otherwise the plugin throws synchronously at config load time.
+4. **Global `Teevi` runtime object**: Access `Teevi.language`, `Teevi.userAgent`, `Teevi.getInputValueById(id)`, `Teevi.storage`, `Teevi.cache`, and `Teevi.auth` as globals inside method bodies — never at top-level module scope and never via `import { Teevi }`. Guard optional namespaces (`Teevi.storage?.get(...)`, `Teevi.cache?.get(...)`, `Teevi.auth?.getSession()`). Do not call `Teevi.auth` inside `auth.*` lifecycle hooks (`refreshSession`, `signOut`).
+5. **Auth capability requires `auth` config**: If `vite.config.ts` includes `"auth"` in `capabilities`, `auth` (`required` + non-empty `methods`) MUST be provided; conversely, `auth` cannot be configured without `"auth"` in `capabilities`. Otherwise the plugin throws synchronously.
 6. **Inherited metadata methods**: Both `TeeviVideoExtension` and `TeeviFeedExtension` extend `TeeviMetadataExtension`. Always implement `fetchShowsByQuery`, `fetchShow`, and `fetchEpisodes` alongside their own methods.
 7. **Exact unit and date formats**:
    - `TeeviShow.releaseDate`: `"yyyy-MM-dd"` (e.g., `"2025-03-14"`).
@@ -18,8 +18,8 @@ This document is a compact, deterministic specification for LLMs, coding agents,
    - Language codes (`language`, `languages`, `hardsubLanguage`): ISO 639-1 (e.g., `"en"`, `"it"`, `"ja"`).
    - `Teevi.language`: BCP 47 tag (may be `undefined`).
 8. **Video asset grouping tuple**: `TeeviVideoAsset[]` entries are grouped by `(language, hardsubLanguage, label)` (trimmed, case-insensitive). Same tuple + different `server`/`url` = fallback mirrors tried in array order; different tuple = separate selectable versions. Omit `hardsubLanguage` for soft/embedded subtitles.
-9. **Sandbox `fetch` and runtime contract**: Pass a valid `string` or `URL` instance and plain options `{ method?, body?, headers?, cache? }` (standard `"force-cache"` is supported). Response objects expose `url`, `ok` (`200`–`299`), `status`, `statusText`, `headers` (`get`, `has`, `keys`, `values`), async `json()`, and async `text()`. Both `URL` and `URLSearchParams` are available. Treat every extension method call as an isolated JS execution (do not rely on module-level state persisting across calls; when provided by the host, use optional `Teevi.storage` for durable state and `Teevi.cache` for volatile in-memory cached data with optional TTL) and settle async work within the host timeout. Prefer throwing `Error` instances to preserve error names and stack traces. Never use `localStorage`, `sessionStorage`, `setTimeout`, `setInterval`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `crypto`, `Request`, `Response`, `Headers`, `FormData`, `AbortController`, Node.js built-ins, DOM APIs, or `eval`.
-10. **Strict compiler compatibility**: Generated code must compile under `strict: true` and `verbatimModuleSyntax: true` with zero implicit `any` and zero unused parameters (prefix intentionally unused parameters with `_`).
+9. **Sandbox `fetch` and runtime contract**: Pass a valid `string` or `URL` instance and plain options `{ method?, body?, headers?, cache? }`. Response objects expose only `url`, `ok`, `status`, `statusText`, `headers` (`get`, `has`, `keys`, `values`), async `json()`, and async `text()`. Both `URL` and `URLSearchParams` are available (without `entries()`, `forEach()`, `for...of`, `URL.parse`, or `URL.canParse`). Treat every call as isolated (no module-level state persistence; use optional `Teevi.storage` / `Teevi.cache` for non-secret data) and prefer throwing `Error` instances. Never use `localStorage`, `sessionStorage`, `setTimeout`, `setInterval`, `atob`, `btoa`, `TextEncoder`, `TextDecoder`, `crypto`, `Request`, `Response`, `Headers`, `FormData`, `AbortController`, Node.js built-ins, DOM APIs, or `eval`.
+10. **Strict compiler compatibility**: Generated code must compile under `strict: true`, `noEmit: true`, `isolatedModules: true`, and `verbatimModuleSyntax: true` with zero implicit `any` and unused parameters prefixed with `_`.
 
 ## Capability to Interface Mapping
 
@@ -55,411 +55,50 @@ This document is a compact, deterministic specification for LLMs, coding agents,
 | `const token = Teevi.getInputValueById("token")` at top level        | Call `Teevi.getInputValueById("token")` inside methods                                     | Inputs are injected per execution before calling the target method.                                    |
 | `Teevi.storage.set("token", jwt)` / `Teevi.cache.set("key", secret)` | Return `TeeviSession` (`secrets`) from `auth.signInWith*` / `auth.refreshSession`          | Neither `storage` nor `cache` is encrypted Keychain storage.                                           |
 
-## Canonical Templates
+## Canonical Skeleton
 
-All templates below compile with `strict: true` and `verbatimModuleSyntax: true`.
-
-### Metadata and Video Extension
-
-`vite.config.ts`:
+Combine capability interfaces with `&` and validate the single default export with `satisfies` (see [Extensions API Reference](./extensions-api.md) for per-capability examples):
 
 ```typescript
-import { defineConfig } from "vite"
-import teevi from "@teeviapp/vite"
+import type { TeeviAuthExtension, TeeviVideoExtension } from "@teeviapp/core"
 
-export default defineConfig({
-  plugins: [
-    teevi({
-      name: "Catalog Video Extension",
-      capabilities: ["metadata", "video"],
-    }),
-  ],
-})
-```
-
-`src/index.ts`:
-
-```typescript
-import type {
-  TeeviShow,
-  TeeviShowEntry,
-  TeeviShowEpisode,
-  TeeviVideoAsset,
-  TeeviVideoExtension,
-} from "@teeviapp/core"
-
-const API_BASE = "https://api.example.com"
+type Secrets = { accessToken: string; refreshToken: string }
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, {
-    headers: { "Accept-Language": Teevi.language ?? "en" },
-  })
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}): ${url}`)
-  }
-  return (await response.json()) as T
-}
-
-export default {
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    const trimmed = query.trim()
-    if (trimmed.length === 0) {
-      return []
-    }
-    return fetchJson<TeeviShowEntry[]>(
-      `${API_BASE}/search?q=${encodeURIComponent(trimmed)}`
-    )
-  },
-
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    return fetchJson<TeeviShow>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}`
-    )
-  },
-
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    return fetchJson<TeeviShowEpisode[]>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}/seasons/${season}`
-    )
-  },
-
-  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
-    return fetchJson<TeeviVideoAsset[]>(
-      `${API_BASE}/media/${encodeURIComponent(mediaId)}/assets`
-    )
-  },
-} satisfies TeeviVideoExtension
-```
-
-### Feed Extension
-
-`vite.config.ts`:
-
-```typescript
-import { defineConfig } from "vite"
-import teevi from "@teeviapp/vite"
-
-export default defineConfig({
-  plugins: [
-    teevi({
-      name: "Catalog Feed Extension",
-      capabilities: ["metadata", "feed"],
-    }),
-  ],
-})
-```
-
-`src/index.ts`:
-
-```typescript
-import type {
-  TeeviFeedCollection,
-  TeeviFeedExtension,
-  TeeviShow,
-  TeeviShowEntry,
-  TeeviShowEpisode,
-} from "@teeviapp/core"
-
-const API_BASE = "https://api.example.com"
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url)
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}): ${url}`)
-  }
-  return (await response.json()) as T
-}
-
-export default {
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    return fetchJson<TeeviShowEntry[]>(
-      `${API_BASE}/search?q=${encodeURIComponent(query)}`
-    )
-  },
-
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    return fetchJson<TeeviShow>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}`
-    )
-  },
-
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    return fetchJson<TeeviShowEpisode[]>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}/seasons/${season}`
-    )
-  },
-
-  fetchFeedCollections: async (): Promise<TeeviFeedCollection[]> => {
-    return fetchJson<TeeviFeedCollection[]>(`${API_BASE}/feed/collections`)
-  },
-
-  fetchTrendingShows: async (): Promise<TeeviShow[]> => {
-    return fetchJson<TeeviShow[]>(`${API_BASE}/feed/trending`)
-  },
-} satisfies TeeviFeedExtension
-```
-
-### Live TV Extension
-
-`vite.config.ts`:
-
-```typescript
-import { defineConfig } from "vite"
-import teevi from "@teeviapp/vite"
-
-export default defineConfig({
-  plugins: [
-    teevi({
-      name: "Live Channels Extension",
-      capabilities: ["live"],
-    }),
-  ],
-})
-```
-
-`src/index.ts`:
-
-```typescript
-import type {
-  TeeviLiveChannel,
-  TeeviLiveExtension,
-  TeeviLiveProgram,
-  TeeviVideoAsset,
-} from "@teeviapp/core"
-
-const API_BASE = "https://api.example.com"
-
-export default {
-  fetchLiveChannels: async (): Promise<TeeviLiveChannel[]> => {
-    const response = await fetch(`${API_BASE}/live/channels`)
-    if (!response.ok) {
-      throw new Error(`Failed to load channels: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviLiveChannel[]
-  },
-
-  fetchChannelPrograms: async (
-    startDate?: string,
-    endDate?: string
-  ): Promise<TeeviLiveProgram[]> => {
-    const url = new URL(`${API_BASE}/live/programs`)
-    if (startDate) url.searchParams.set("startDate", startDate)
-    if (endDate) url.searchParams.set("endDate", endDate)
-
-    const response = await fetch(url.toString())
-    if (!response.ok) {
-      throw new Error(`Failed to load programs: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviLiveProgram[]
-  },
-
-  fetchLiveVideoAsset: async (
-    channelId: string
-  ): Promise<TeeviVideoAsset | null> => {
-    const response = await fetch(
-      `${API_BASE}/live/channels/${encodeURIComponent(channelId)}/stream`
-    )
-    if (response.status === 404 || response.status === 204) {
-      return null
-    }
-    if (!response.ok) {
-      throw new Error(`Failed to load live stream: HTTP ${response.status}`)
-    }
-    return (await response.json()) as TeeviVideoAsset
-  },
-} satisfies TeeviLiveExtension
-```
-
-### Authenticated Video Extension
-
-`vite.config.ts`:
-
-```typescript
-import { defineConfig } from "vite"
-import teevi from "@teeviapp/vite"
-
-export default defineConfig({
-  plugins: [
-    teevi({
-      name: "Authenticated Video Extension",
-      capabilities: ["metadata", "video", "auth"],
-      auth: {
-        required: true,
-        methods: [
-          {
-            type: "credentials",
-            fields: [
-              {
-                id: "username",
-                name: "Username",
-                type: "username",
-                required: true,
-              },
-              {
-                id: "password",
-                name: "Password",
-                type: "password",
-                required: true,
-                secret: true,
-              },
-            ],
-          },
-        ],
-      },
-    }),
-  ],
-})
-```
-
-`src/index.ts`:
-
-```typescript
-import type {
-  TeeviAuthExtension,
-  TeeviShow,
-  TeeviShowEntry,
-  TeeviShowEpisode,
-  TeeviVideoAsset,
-  TeeviVideoExtension,
-} from "@teeviapp/core"
-
-const API_BASE = "https://api.example.com"
-
-type AuthSecrets = {
-  accessToken: string
-  refreshToken: string
-}
-
-type LoginResponse = {
-  accessToken: string
-  refreshToken: string
-  expiresInSeconds: number
-  username: string
-}
-
-async function fetchAuthorizedJson<T>(url: string): Promise<T> {
-  let session = await Teevi.auth?.getSession<AuthSecrets>()
-  if (!session) {
-    throw new Error("Please sign in to access this content.")
-  }
-
-  let response = await fetch(url, {
+  let session = await Teevi.auth?.getSession<Secrets>()
+  if (!session) throw new Error("Please sign in.")
+  let res = await fetch(url, {
     headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
   })
-  if (response.status === 401) {
-    session = await Teevi.auth?.refreshSession<AuthSecrets>()
-    if (!session) {
-      throw new Error("Session expired. Please sign in again.")
-    }
-    response = await fetch(url, {
+  if (res.status === 401) {
+    session = await Teevi.auth?.refreshSession<Secrets>()
+    if (!session) throw new Error("Session expired.")
+    res = await fetch(url, {
       headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
     })
   }
-  if (!response.ok) {
-    throw new Error(`Request failed (${response.status}): ${url}`)
-  }
-  return (await response.json()) as T
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`)
+  return (await res.json()) as T
 }
 
 export default {
   auth: {
     signInWithCredentials: async (credentials) => {
-      const response = await fetch(`${API_BASE}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: credentials.username,
-          password: credentials.password,
-        }),
-      })
-      if (response.status === 401 || response.status === 403) {
-        return {
-          status: "rejected",
-          message: "Invalid username or password.",
-        }
-      }
-      if (!response.ok) {
-        throw new Error(`Sign-in failed: HTTP ${response.status}`)
-      }
-      const data = (await response.json()) as LoginResponse
-      return {
-        status: "authenticated",
-        session: {
-          secrets: {
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
-          },
-          expiresAt: Date.now() + data.expiresInSeconds * 1000,
-          account: { username: data.username },
-        },
-      }
-    },
-
-    refreshSession: async (session) => {
-      const response = await fetch(`${API_BASE}/auth/refresh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: session.secrets.refreshToken }),
-      })
-      if (response.status === 401 || response.status === 403) {
-        return { status: "expired", reason: "Session revoked." }
-      }
-      if (!response.ok) {
-        throw new Error(`Session refresh failed: HTTP ${response.status}`)
-      }
-      const data = (await response.json()) as LoginResponse
-      return {
-        status: "refreshed",
-        session: {
-          secrets: {
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
-          },
-          expiresAt: Date.now() + data.expiresInSeconds * 1000,
-          account: session.account,
-        },
-      }
-    },
-
-    signOut: async (session) => {
-      await fetch(`${API_BASE}/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${session.secrets.accessToken}` },
-      })
+      // Return { status: "authenticated", session } or { status: "rejected", message }
+      throw new Error(`Not implemented for ${credentials.username}`)
     },
   },
-
-  fetchShowsByQuery: async (query: string): Promise<TeeviShowEntry[]> => {
-    return fetchAuthorizedJson<TeeviShowEntry[]>(
-      `${API_BASE}/search?q=${encodeURIComponent(query)}`
-    )
-  },
-
-  fetchShow: async (showId: string): Promise<TeeviShow> => {
-    return fetchAuthorizedJson<TeeviShow>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}`
-    )
-  },
-
-  fetchEpisodes: async (
-    showId: string,
-    season: number
-  ): Promise<TeeviShowEpisode[]> => {
-    return fetchAuthorizedJson<TeeviShowEpisode[]>(
-      `${API_BASE}/shows/${encodeURIComponent(showId)}/seasons/${season}`
-    )
-  },
-
-  fetchVideoAssets: async (mediaId: string): Promise<TeeviVideoAsset[]> => {
-    return fetchAuthorizedJson<TeeviVideoAsset[]>(
-      `${API_BASE}/media/${encodeURIComponent(mediaId)}/assets`
-    )
-  },
-} satisfies TeeviVideoExtension & TeeviAuthExtension<AuthSecrets>
+  fetchShowsByQuery: (query) =>
+    fetchJson(`https://api.example.com/search?q=${encodeURIComponent(query)}`),
+  fetchShow: (showId) =>
+    fetchJson(`https://api.example.com/shows/${encodeURIComponent(showId)}`),
+  fetchEpisodes: (showId, season) =>
+    fetchJson(
+      `https://api.example.com/shows/${encodeURIComponent(showId)}/seasons/${season}`
+    ),
+  fetchVideoAssets: (mediaId) =>
+    fetchJson(
+      `https://api.example.com/media/${encodeURIComponent(mediaId)}/assets`
+    ),
+} satisfies TeeviVideoExtension & TeeviAuthExtension<Secrets>
 ```
