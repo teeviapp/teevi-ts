@@ -9,19 +9,23 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./docs/*": "./docs/*"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs"
   ],
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
+    "copy-docs": "node --input-type=module -e \"import fs from 'node:fs'; fs.rmSync('docs', { recursive: true, force: true }); fs.cpSync('../../docs', 'docs', { recursive: true })\"",
+    "prebuild": "npm run copy-docs",
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist docs"
   },
   "repository": {
     "type": "git",

@@ -6,6 +6,7 @@ dist/
 packages/create-extension/template/
 **/template/
 packages/create-extension/src/stubs.json
+packages/core/docs/
 
 # Ignore dependency directories
 node_modules/

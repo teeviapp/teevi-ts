@@ -5,6 +5,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@teeviapp/core#build": {
+      "inputs": ["$TURBO_DEFAULT$", "../../docs/**/*.md"],
+      "outputs": ["dist/**", "docs/**"]
+    },
     "@teeviapp/create-extension#build": {
       "dependsOn": ["@teeviapp/core#build", "@teeviapp/vite#build"],
       "inputs": [

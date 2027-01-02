@@ -397,6 +397,12 @@ test("all workspace tarballs include expected files and runtime dependencies", (
     for (const file of [
       "dist/index.d.ts",
       "dist/index.js",
+      "docs/getting-started.md",
+      "docs/extensions-api.md",
+      "docs/types-reference.md",
+      "docs/runtime-environment.md",
+      "docs/vite-plugin-and-manifest.md",
+      "docs/ai-agent-guidelines.md",
       "LICENSE",
       "README.md",
       "package.json",

@@ -145,5 +145,6 @@ dist
 # Turborepo cache
 .turbo
 
-# Generated CLI stubs
+# Generated build artifacts
 packages/create-extension/src/stubs.json
+packages/core/docs
