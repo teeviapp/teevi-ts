@@ -125,8 +125,10 @@ Create the following four files to set up a Teevi extension without the CLI.
 {
   "compilerOptions": {
     "target": "ES2023",
+    "lib": ["ES2023"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "types": ["@teeviapp/core/sandbox"],
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,

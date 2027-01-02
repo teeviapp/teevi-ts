@@ -415,6 +415,128 @@ test("handles current directory '.', overwrite preserving .git, and rejects inva
   }
 })
 
+test("sandbox types allow supported APIs and reject unsupported DOM/Node APIs at compile time", () => {
+  const tmpDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "teevi-scaffold-sandbox-")
+  )
+
+  try {
+    const res = runCli(["sandbox-ext", "--yes"], { cwd: tmpDir })
+    assert.equal(res.status, 0, res.stderr)
+
+    const projectDir = path.join(tmpDir, "sandbox-ext")
+    const projectNodeModules = path.join(projectDir, "node_modules")
+    fs.mkdirSync(projectNodeModules, { recursive: true })
+    fs.symlinkSync(
+      path.join(rootDir, "node_modules/@teeviapp"),
+      path.join(projectNodeModules, "@teeviapp"),
+      "dir"
+    )
+    const tscBin = resolveWorkspaceBin("tsc")
+
+    // Positive test: all supported sandbox APIs compile cleanly without DOM/Node libs
+    fs.writeFileSync(
+      path.join(projectDir, "src/index.ts"),
+      `import type {
+  TeeviFetchResponse,
+  TeeviVideoExtension,
+} from "@teeviapp/core"
+
+async function checkSandbox(): Promise<TeeviFetchResponse> {
+  const url = new URL("/search", "https://api.example.com")
+  const params = new URLSearchParams({ q: "test" })
+  params.set("lang", Teevi.language ?? "en")
+  params.append("tag", "hd")
+  params.sort()
+  const _keys: string[] = params.keys()
+  const _vals: string[] = params.values()
+  const _size: number = params.size
+  url.search = params.toString()
+
+  console.debug("debug", url.href, _keys, _vals, _size)
+  console.log("log", Teevi.userAgent, Teevi.getInputValueById("mirrorUrl"))
+  console.info("info")
+  console.warn("warn")
+  console.error("error")
+
+  await Teevi.storage?.set("k", "v")
+  await Teevi.cache?.set("c", "v", { ttlSeconds: 60 })
+  await Teevi.auth?.getSession()
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    cache: "force-cache",
+  })
+  const _ct: string | null = response.headers.get("content-type")
+  const _has: boolean = response.headers.has("content-type")
+  const _hKeys: string[] = response.headers.keys()
+  const _hVals: string[] = response.headers.values()
+  const _text: string = await response.text()
+  const _json: unknown = await response.json()
+  void [_ct, _has, _hKeys, _hVals, _text, _json]
+  return response
+}
+
+export default {
+  fetchShowsByQuery: async (_query) => {
+    await checkSandbox()
+    return []
+  },
+  fetchShow: async (_showId) => {
+    throw new Error("Not implemented")
+  },
+  fetchEpisodes: async (_showId, _season) => [],
+  fetchVideoAssets: async (_mediaId) => [],
+} satisfies TeeviVideoExtension
+`
+    )
+
+    const okCheck = spawnSync(tscBin, ["--noEmit"], {
+      cwd: projectDir,
+      encoding: "utf-8",
+    })
+    assert.equal(
+      okCheck.status,
+      0,
+      `Supported sandbox APIs should typecheck:\n${okCheck.stdout}\n${okCheck.stderr}`
+    )
+
+    // Negative tests: forbidden DOM/Node/unsupported APIs must fail tsc --noEmit
+    const forbiddenCases = [
+      ["localStorage", `const _x = localStorage.getItem("k")`],
+      ["setTimeout", `setTimeout(() => {}, 10)`],
+      ["atob", `const _x = atob("aGVsbG8=")`],
+      ["new Headers", `const _x = new Headers()`],
+      ["URL.canParse", `const _x = URL.canParse("https://example.com")`],
+      ["URLSearchParams.entries", `const _x = new URLSearchParams().entries()`],
+      ["console.table", `console.table([1, 2, 3])`],
+      [
+        "response.blob",
+        `async function f() { const r = await fetch("https://example.com"); return r.blob() }`,
+      ],
+    ]
+
+    for (const [label, snippet] of forbiddenCases) {
+      fs.writeFileSync(
+        path.join(projectDir, "src/forbidden.ts"),
+        `${snippet}\nexport {}\n`
+      )
+      const failCheck = spawnSync(tscBin, ["--noEmit"], {
+        cwd: projectDir,
+        encoding: "utf-8",
+      })
+      assert.notEqual(
+        failCheck.status,
+        0,
+        `Forbidden sandbox API "${label}" must fail tsc --noEmit`
+      )
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
 test("all workspace tarballs include expected files and runtime dependencies", () => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "teevi-npm-cache-"))
 
@@ -426,6 +548,8 @@ test("all workspace tarballs include expected files and runtime dependencies", (
     for (const file of [
       "dist/index.d.ts",
       "dist/index.js",
+      "dist/sandbox.d.ts",
+      "dist/sandbox.js",
       "docs/getting-started.md",
       "docs/extensions-api.md",
       "docs/types-reference.md",

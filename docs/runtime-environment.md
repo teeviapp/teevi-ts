@@ -278,6 +278,12 @@ async function authenticatedFetch(
 
 ## Sandbox Web APIs
 
+### Compile-Time Sandbox Types (`@teeviapp/core/sandbox`)
+
+Configure `tsconfig.json` with `"lib": ["ES2023"]` and `"types": ["@teeviapp/core/sandbox"]` (already set up by `@teeviapp/create-extension`) to get exact TypeScript definitions for `Teevi`, `fetch`, `URL`, `URLSearchParams`, and `console` while catching unavailable DOM/Node globals (`localStorage`, `setTimeout`, `atob`, `response.blob()`, `new Headers()`, `params.entries()`, `console.table()`, etc.) at compile time.
+
+`@teeviapp/core` also exports the named types `TeeviFetchCachePolicy`, `TeeviFetchOptions`, `TeeviFetchHeaders`, and `TeeviFetchResponse` for typing internal helpers.
+
 ### Availability Matrix
 
 | Category               | APIs                                                                                                                                                                                                | Status      |
