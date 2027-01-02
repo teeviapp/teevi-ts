@@ -282,7 +282,7 @@ async function authenticatedFetch(
 
 | Category               | APIs                                                                                                                                                                                                | Status      |
 | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------- |
-| Language & Runtime     | ES2020 built-ins (`Promise`, `JSON`, `Map`, `Set`, `RegExp`, `Date`, `Math`), `Teevi`                                                                                                               | Available   |
+| Language & Runtime     | ES2023 built-ins (iOS 18+ JavaScriptCore: `Promise`, `JSON`, `Map`, `Set`, `RegExp`, `Date`, `Math`, etc.), `Teevi`                                                                                 | Available   |
 | Networking             | `fetch(url, options?)` (constrained subset; see below)                                                                                                                                              | Available   |
 | Storage                | `Teevi.storage` (`get`, `set`, `remove`, `keys`, `clear`) and `Teevi.cache` (`get`, `set`, `has`, `remove`, `clear`)                                                                                | Available   |
 | Web Storage            | `localStorage`, `sessionStorage`, `indexedDB`                                                                                                                                                       | Unavailable |

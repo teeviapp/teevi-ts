@@ -5,6 +5,9 @@
   "description": "A Teevi extension",
   "author": "",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
@@ -15,7 +18,7 @@
   },
   "devDependencies": {
     "@teeviapp/vite": "^0.0.0",
-    "typescript": "^5.6.2",
+    "typescript": "^5.9.3",
     "vite": "^8.0.0"
   }
 }

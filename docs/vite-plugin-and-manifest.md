@@ -194,7 +194,7 @@ During `writeBundle`, the plugin computes the SHA-256 hex digest of `dist/main.j
   },
   "devDependencies": {
     "@teeviapp/vite": "^0.12.0",
-    "typescript": "^5.6.2",
+    "typescript": "^5.9.3",
     "vite": "^8.0.0"
   }
 }

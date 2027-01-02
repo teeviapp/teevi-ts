@@ -32,8 +32,10 @@ npx @teeviapp/create-extension my-extension \
   --display-name "My Extension" \
   --capabilities metadata,video,auth \
   --auth-methods credentials,oauth \
+  --credentials-preset username-password \
   --auth-required \
-  --auth-lifecycle
+  --auth-lifecycle \
+  --inputs
 ```
 
 Run `npx @teeviapp/create-extension --help` to see all available flags.

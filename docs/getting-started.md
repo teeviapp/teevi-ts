@@ -100,6 +100,9 @@ Create the following four files to set up a Teevi extension without the CLI.
   "description": "Custom Teevi extension",
   "author": "Your Name",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
@@ -110,7 +113,7 @@ Create the following four files to set up a Teevi extension without the CLI.
   },
   "devDependencies": {
     "@teeviapp/vite": "latest",
-    "typescript": "^5.6.2",
+    "typescript": "^5.9.3",
     "vite": "^8.0.0"
   }
 }
@@ -121,7 +124,7 @@ Create the following four files to set up a Teevi extension without the CLI.
 ```json
 {
   "compilerOptions": {
-    "target": "ESNext",
+    "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
