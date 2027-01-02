@@ -9,5 +9,9 @@ export default defineConfig({
   sourcemap: true,
   minify: false,
   fixedExtension: false,
+  deps: {
+    alwaysBundle: [/.*/],
+    onlyBundle: false,
+  },
   publint: true,
 })

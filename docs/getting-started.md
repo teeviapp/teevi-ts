@@ -10,38 +10,59 @@ This guide covers prerequisites, project scaffolding, manual setup, composing mu
 
 ## Scaffolding a New Extension
 
-Run `@teeviapp/create-extension` with an optional `[target-dir]` positional argument:
+Run `@teeviapp/create-extension` using your preferred package manager with an optional `[target-dir]` positional argument:
 
 ```bash
 # npm
-npx @teeviapp/create-extension my-extension
+npm create @teeviapp/extension my-extension
 
 # pnpm
-pnpm dlx @teeviapp/create-extension my-extension
+pnpm create @teeviapp/extension my-extension
 
 # yarn
-yarn dlx @teeviapp/create-extension my-extension
+yarn create @teeviapp/extension my-extension
 
 # bun
-bunx @teeviapp/create-extension my-extension
+bun create @teeviapp/extension my-extension
 ```
 
-The package also exposes the binary names `create-teevi-extension` and `create-extension`.
+You can also invoke it directly via `npx @teeviapp/create-extension [target-dir]`. The package exposes the binary names `create-teevi-extension` and `create-extension`.
 
 ### Interactive Prompts
 
-The CLI asks the following prompts in order:
+The CLI guides you through the following prompts:
 
-| Prompt                 | Default                | Validation / Behavior                                                                                                                                             |
-| :--------------------- | :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project name           | `teevi-extension`      | Skipped if `[target-dir]` is passed on the command line. Must match `^(?:@[a-z0-9-*~][a-z0-9-*._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$`.                                 |
-| Overwrite confirmation | None                   | Shown only if the target directory exists and is non-empty (a directory containing only `.git` counts as empty). Confirming deletes existing files except `.git`. |
-| Extension display name | `"My Teevi Extension"` | Written to `name` in `vite.config.ts` and `README.md`.                                                                                                            |
-| Description            | `"A Teevi extension"`  | Written to `package.json` `description` and `README.md`.                                                                                                          |
-| Author                 | Empty string           | Written to `package.json` `author`.                                                                                                                               |
-| Capabilities           | `metadata`, `video`    | Multi-select from `metadata`, `video`, `feed`, `live`, `auth`. At least 1 capability is required.                                                                 |
+| Prompt                 | Default                      | Validation / Behavior                                                                                                                                             |
+| :--------------------- | :--------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Target directory       | `teevi-extension`            | Skipped if `[target-dir]` is passed on the command line.                                                                                                          |
+| Overwrite confirmation | Cancel                       | Shown only if the target directory exists and is non-empty (a directory containing only `.git` counts as empty). Confirming deletes existing files except `.git`. |
+| Package name           | Derived from target dir      | Used as `manifest.id`. Must match `^(?:@[a-z0-9-*~][a-z0-9-*._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$`.                                                                   |
+| Extension display name | Derived from package name    | Written to `name` in `vite.config.ts` and `README.md`.                                                                                                            |
+| Description            | `"A Teevi extension"`        | Written to `package.json` `description` and `README.md`.                                                                                                          |
+| Author                 | `git config user.name` or "" | Written to `package.json` `author`.                                                                                                                               |
+| Capabilities           | `metadata`, `video`          | Multi-select from `metadata`, `video`, `feed`, `live`, `auth`. At least 1 capability is required.                                                                 |
+| Auth methods           | `credentials`                | Shown only when `auth` is selected. Multi-select from `credentials` and `oauth`.                                                                                  |
+| Credentials preset     | `username-password`          | Shown only when `credentials` is selected. Choose `username-password`, `api-token`, or `server-credentials`.                                                      |
+| Auth required          | `true` (`Required`)          | Shown only when `auth` is selected. Controls `auth.required` in `vite.config.ts`.                                                                                 |
+| Auth lifecycle hooks   | `false`                      | Shown only when `auth` is selected. Optionally scaffolds `auth.refreshSession` and `auth.signOut`.                                                                |
+| Custom user inputs     | `false`                      | Optionally scaffolds a starter `inputs` array in `vite.config.ts` (read via `Teevi.getInputValueById`).                                                           |
 
-When `auth` is selected, the CLI automatically adds a default `auth` configuration (`required: true`, with a `credentials` method for `username` and `password`) to `vite.config.ts` and an `auth.signInWithCredentials` stub to `src/index.ts`.
+### Non-Interactive Mode
+
+Pass `-y` / `--yes` with any CLI flags to skip prompts:
+
+```bash
+npx @teeviapp/create-extension my-extension \
+  --yes \
+  --name @myorg/my-extension \
+  --display-name "My Extension" \
+  --capabilities metadata,video,auth \
+  --auth-methods credentials,oauth \
+  --auth-required \
+  --auth-lifecycle
+```
+
+Run `npx @teeviapp/create-extension --help` to list all options.
 
 ### Generated Project Layout
 

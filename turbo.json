@@ -9,6 +9,7 @@
       "dependsOn": ["@teeviapp/core#build", "@teeviapp/vite#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "../../package.json",
         "../core/src/**/*.d.ts",
         "../core/package.json",
         "../vite/package.json"
@@ -23,6 +24,7 @@
       "dependsOn": ["@teeviapp/core#build", "@teeviapp/vite#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "../../package.json",
         "../core/src/**/*.d.ts",
         "../core/package.json",
         "../vite/package.json"

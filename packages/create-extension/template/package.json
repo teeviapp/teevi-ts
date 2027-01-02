@@ -1,19 +1,20 @@
 {
-  "name": "<%= name %>",
+  "name": "teevi-extension",
   "version": "1.0.0",
-  "description": "<%= description %>",
-  "author": "<%= author %>",
+  "private": true,
+  "description": "A Teevi extension",
+  "author": "",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite build --watch",
     "build": "vite build",
-    "preview": "vite preview"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@teeviapp/core": "<%= coreVersion %>"
+    "@teeviapp/core": "^0.0.0"
   },
   "devDependencies": {
-    "@teeviapp/vite": "<%= viteVersion %>",
+    "@teeviapp/vite": "^0.0.0",
     "typescript": "^5.6.2",
     "vite": "^6.0.0"
   }
