@@ -4,14 +4,14 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green?style=flat-square)](https://www.apache.org/licenses/LICENSE-2.0)
 
-`teevi-ts` provides TypeScript type definitions, a Vite 6 build plugin, and a CLI scaffolder for building, bundling, and distributing extensions for the Teevi platform.
+`teevi-ts` provides TypeScript type definitions, a Vite 8 build plugin, and a CLI scaffolder for building, bundling, and distributing extensions for the Teevi platform.
 
 ## Packages
 
 | Package                      | Purpose                                                                                                                               |
 | :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
 | `@teeviapp/core`             | Type-only exports (`export type *`) for extension contracts, data models, the global `Teevi` runtime, and bundled offline `docs/`.    |
-| `@teeviapp/vite`             | Vite 6 plugin (`apply: "build"`) that bundles an extension as an IIFE (`dist/main.js`) and generates `dist/manifest.json`.            |
+| `@teeviapp/vite`             | Vite 8 plugin (`apply: "build"`) that bundles an extension as an IIFE (`dist/main.js`) and generates `dist/manifest.json`.            |
 | `@teeviapp/create-extension` | Interactive and scriptable CLI scaffolder (`npm create @teeviapp/extension`) for ready-to-build TypeScript + Vite extension projects. |
 
 ## Installation
@@ -34,20 +34,20 @@ bun create @teeviapp/extension my-extension
 
 ### Manual Installation
 
-`@teeviapp/vite` requires `vite` (`^6.0.0`) as a peer dependency.
+`@teeviapp/vite` requires `vite` (`^8.0.0`) as a peer dependency.
 
 ```bash
 # npm
-npm install @teeviapp/core && npm install -D @teeviapp/vite vite@^6.0.0 typescript
+npm install @teeviapp/core && npm install -D @teeviapp/vite vite@^8.0.0 typescript
 
 # pnpm
-pnpm add @teeviapp/core && pnpm add -D @teeviapp/vite vite@^6.0.0 typescript
+pnpm add @teeviapp/core && pnpm add -D @teeviapp/vite vite@^8.0.0 typescript
 
 # yarn
-yarn add @teeviapp/core && yarn add -D @teeviapp/vite vite@^6.0.0 typescript
+yarn add @teeviapp/core && yarn add -D @teeviapp/vite vite@^8.0.0 typescript
 
 # bun
-bun add @teeviapp/core && bun add -D @teeviapp/vite vite@^6.0.0 typescript
+bun add @teeviapp/core && bun add -D @teeviapp/vite vite@^8.0.0 typescript
 ```
 
 ## Quick Start

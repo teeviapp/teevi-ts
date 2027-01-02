@@ -4,9 +4,9 @@ This guide covers prerequisites, project scaffolding, manual setup, composing ca
 
 ## Prerequisites
 
-- **Node.js**: `22` or newer.
+- **Node.js**: `22.12` or newer.
 - **TypeScript**: `5.0+`.
-- **Vite**: `^6.0.0` (required peer dependency of `@teeviapp/vite`).
+- **Vite**: `^8.0.0` (required peer dependency of `@teeviapp/vite`).
 
 ## Scaffolding a New Extension
 
@@ -111,7 +111,7 @@ Create the following four files to set up a Teevi extension without the CLI.
   "devDependencies": {
     "@teeviapp/vite": "latest",
     "typescript": "^5.6.2",
-    "vite": "^6.0.0"
+    "vite": "^8.0.0"
   }
 }
 ```

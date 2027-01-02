@@ -1,11 +1,11 @@
 # `@teeviapp/vite`
 
-Vite 6 plugin that bundles a Teevi extension as an IIFE (`dist/main.js`), computes its SHA-256 hash, copies the icon asset if present, and generates `dist/manifest.json`.
+Vite 8 plugin that bundles a Teevi extension as an IIFE (`dist/main.js`), computes its SHA-256 hash, copies the icon asset if present, and generates `dist/manifest.json`.
 
 ## Installation
 
 ```bash
-npm install -D @teeviapp/vite vite@^6.0.0
+npm install -D @teeviapp/vite vite@^8.0.0
 ```
 
 ## Usage

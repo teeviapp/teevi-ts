@@ -43,15 +43,44 @@ function runCli(args, { cwd, env } = {}) {
   })
 }
 
+function resolveWorkspaceBin(name) {
+  const candidates = [
+    path.join(rootDir, "node_modules/.bin", name),
+    path.join(rootDir, "packages/vite/node_modules/.bin", name),
+  ]
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate
+  }
+  throw new Error(`Could not locate workspace binary "${name}"`)
+}
+
+function resolveWorkspacePackage(pkgName) {
+  const candidates = [
+    path.join(rootDir, "node_modules", pkgName),
+    path.join(rootDir, "packages/vite/node_modules", pkgName),
+  ]
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate
+  }
+  throw new Error(`Could not locate workspace package "${pkgName}"`)
+}
+
 function verifyGeneratedProjectBuilds(projectDir) {
+  const projectNodeModules = path.join(projectDir, "node_modules")
+  fs.mkdirSync(projectNodeModules, { recursive: true })
   fs.symlinkSync(
-    path.join(rootDir, "node_modules"),
-    path.join(projectDir, "node_modules"),
+    path.join(rootDir, "node_modules/@teeviapp"),
+    path.join(projectNodeModules, "@teeviapp"),
+    "dir"
+  )
+  fs.symlinkSync(
+    resolveWorkspacePackage("vite"),
+    path.join(projectNodeModules, "vite"),
     "dir"
   )
 
-  const tscBin = path.join(rootDir, "node_modules/.bin/tsc")
-  const viteBin = path.join(rootDir, "node_modules/.bin/vite")
+  const tscBin = resolveWorkspaceBin("tsc")
+  const viteBin = resolveWorkspaceBin("vite")
 
   execFileSync(tscBin, ["--noEmit"], {
     cwd: projectDir,

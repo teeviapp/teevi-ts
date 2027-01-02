@@ -12,7 +12,7 @@ import type { Plugin } from "vite"
 export default function teeviPlugin(config: TeeviPluginConfig): Plugin
 ```
 
-- **Peer dependency**: `vite: "^6.0.0"`.
+- **Peer dependency**: `vite: "^8.0.0"`.
 - **Named type exports**: `TeeviPluginConfig`, `TeeviExtensionCapability`, `TeeviExtensionInput`, `TeeviAuthConfig`, `TeeviAuthMethod`, `TeeviAuthField`, `TeeviAuthFieldType`.
 
 ```typescript
@@ -195,7 +195,7 @@ During `writeBundle`, the plugin computes the SHA-256 hex digest of `dist/main.j
   "devDependencies": {
     "@teeviapp/vite": "^0.12.0",
     "typescript": "^5.6.2",
-    "vite": "^6.0.0"
+    "vite": "^8.0.0"
   }
 }
 ```

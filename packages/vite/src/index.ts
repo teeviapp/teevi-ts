@@ -1,4 +1,4 @@
-import type { Plugin } from "vite"
+import type { Plugin, Rollup } from "vite"
 import {
   writeFileSync,
   mkdirSync,
@@ -9,7 +9,6 @@ import {
 import path from "path"
 import pc from "picocolors"
 import crypto from "crypto"
-import type { OutputAsset, OutputChunk } from "rollup"
 import { fileURLToPath } from "url"
 
 export type TeeviExtensionCapability =
@@ -404,7 +403,7 @@ function readPackageJson(path: string): PackageJson {
 }
 
 function calculateBundleHash(
-  bundle: OutputAsset | OutputChunk
+  bundle: Rollup.OutputAsset | Rollup.OutputChunk
 ): string | undefined {
   if (bundle && bundle.type === "chunk" && bundle.code) {
     const hash = crypto.createHash("sha256")

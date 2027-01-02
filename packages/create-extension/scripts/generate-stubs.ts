@@ -114,7 +114,7 @@ const output = {
     cli: cliPkg.version as string,
     core: corePkg.version as string,
     vite: vitePkg.version as string,
-    vitePeer: (vitePkg.peerDependencies?.vite as string) ?? "^6.0.0",
+    vitePeer: (vitePkg.peerDependencies?.vite as string) ?? "^8.0.0",
     typescript: (rootPkg.devDependencies?.typescript as string) ?? "^5.6.2",
   },
   stubs,
